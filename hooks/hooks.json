@@ -23,6 +23,9 @@
         "hooks": [{"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/record_edit.py\""}]
       }
     ],
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/translate_host_paths.py\""}]}
+    ],
     "Stop": [
       {
         "hooks": [
