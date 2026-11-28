@@ -1,0 +1,7 @@
+{
+  "name": "agentic-hooks",
+  "version": "1.0.0",
+  "description": "Shared Claude Code hooks: edit guard by session role, notification sounds",
+  "license": "MIT",
+  "author": {"name": "Tesla2000"}
+}
