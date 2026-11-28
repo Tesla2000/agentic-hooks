@@ -17,10 +17,20 @@
       {
         "matcher": "ExitPlanMode",
         "hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/notify.sh\""}]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [{"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/record_edit.py\""}]
       }
     ],
     "Stop": [
-      {"hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/notify.sh\""}]}
+      {
+        "hooks": [
+          {"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/notify.sh\""},
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/stop_precommit.py\"", "timeout": 600},
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/stop_unit_tests.py\"", "timeout": 600}
+        ]
+      }
     ]
   }
 }

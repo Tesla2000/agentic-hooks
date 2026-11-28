@@ -2,8 +2,8 @@
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "agentic-hooks",
   "owner": {"name": "Tesla2000"},
-  "description": "Shared Claude Code hooks: edit guard by session role, notification sounds",
+  "description": "Shared Claude Code hooks: edit guard by session role, Stop-time verification (pre-commit, unit tests), notification sounds",
   "plugins": [
-    {"name": "agentic-hooks", "source": "./", "description": "Shared Claude Code hooks: edit guard by session role, notification sounds"}
+    {"name": "agentic-hooks", "source": "./", "description": "Shared Claude Code hooks: edit guard by session role, Stop-time verification (pre-commit, unit tests), notification sounds"}
   ]
 }
