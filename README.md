@@ -1,6 +1,6 @@
 # agentic-hooks
 
-Shared Claude Code hooks: edit guard by session role, Stop-time verification (pre-commit, unit tests), notification sounds. This repository is a single-plugin Claude Code marketplace. Each project that wants these shared settings mounts it as a git submodule under `.claude/shared/hooks` and enables the plugin in its `.claude/settings.json`, so the same content is available in every project without copying files. Project-specific hooks stay in the project's own `.claude/` directory; only content that applies to all projects belongs here.
+Shared Claude Code hooks: edit guard by session role, Stop-time verification (pre-commit, unit tests), notification sounds, and a `UserPromptSubmit` hook that maps host paths pasted into a prompt to their container paths when running in a devcontainer (`$CLAUDE_PROJECT_DIR`, default `/workspace`). This repository is a single-plugin Claude Code marketplace. Each project that wants these shared settings mounts it as a git submodule under `.claude/shared/hooks` and enables the plugin in its `.claude/settings.json`, so the same content is available in every project without copying files. Project-specific hooks stay in the project's own `.claude/` directory; only content that applies to all projects belongs here.
 
 Install from GitHub with a marketplace add and install:
 
