@@ -8,7 +8,7 @@ standard library only.
 import json
 import math
 import struct
-import subprocess  # noqa: S404  # nosec B404
+import subprocess  # ruff: ignore[suspicious-subprocess-import]  # nosec B404
 import sys
 from typing import ClassVar, TextIO
 
