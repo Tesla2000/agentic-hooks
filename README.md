@@ -20,6 +20,12 @@ git submodule add -b main git@github.com:Tesla2000/agentic-hooks.git .claude/sha
 "enabledPlugins": {"agentic-hooks@agentic-hooks": true}
 ```
 
+## Code-shape checks
+
+- `check_public_classes.py` (PreToolUse on `Edit|Write|MultiEdit`) blocks an edit that leaves a module with more than one public class.
+- `pre_edit_dto_methods.py` (PreToolUse) and `stop_dto_methods.py` (Stop) block a data class (DTO) that defines methods. Jev (TypeSafe `system_one`, `TYPESAFE_API_KEY`) decides whether each class with methods is a data class or a service. A missing key, an API error or an invalid answer blocks, so the check fails closed. Verdicts are cached in `$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`, keyed by normalized class source and the classifier revision.
+- Files under `tests/` are exempt from these checks.
+
 ## Stop-time verification
 
 When Claude tries to finish its turn, these Stop hooks run checks and block the stop (exit code 2, with the tail of the output) until the checks pass. After 5 failed attempts in a row a gate lets Claude stop and tells it to report the failure to the user. The full output of the last failure is saved to `$TMPDIR/claude-<gate>-<session>.log`.
