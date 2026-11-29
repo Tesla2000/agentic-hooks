@@ -1,8 +1,8 @@
-# ruff: file-ignore[implicit-namespace-package]
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
-from tool_input import ToolInput
+
+from edit_payload.tool_input import ToolInput
 
 
 class HookInput(BaseModel):

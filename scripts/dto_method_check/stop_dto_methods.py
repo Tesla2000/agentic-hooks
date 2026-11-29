@@ -4,10 +4,12 @@
 # ///
 
 import sqlite3
-import subprocess  # nosec B404
+import subprocess  # ruff: ignore[suspicious-subprocess-import]  # nosec B404
 import sys
 from pathlib import Path
 from typing import ClassVar
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cache_connector import CacheConnector
 from check_cache import CheckCache

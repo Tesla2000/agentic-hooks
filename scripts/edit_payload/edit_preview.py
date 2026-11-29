@@ -1,12 +1,11 @@
-# ruff: file-ignore[implicit-namespace-package]
-
 from pathlib import Path
 from typing import ClassVar
 
-from hook_input import HookInput
 from pydantic import BaseModel, ConfigDict, ValidationError
-from replacement import Replacement
-from tool_input import ToolInput
+
+from edit_payload.hook_input import HookInput
+from edit_payload.replacement import Replacement
+from edit_payload.tool_input import ToolInput
 
 
 class EditPreview(BaseModel):

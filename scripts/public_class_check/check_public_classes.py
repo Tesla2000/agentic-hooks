@@ -8,10 +8,13 @@ import sys
 from pathlib import Path
 from typing import ClassVar
 
-from edit_preview import EditPreview
-from hook_input import HookInput
 from pydantic import BaseModel, ConfigDict
-from tool_input import ToolInput
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from edit_payload.edit_preview import EditPreview
+from edit_payload.hook_input import HookInput
+from edit_payload.tool_input import ToolInput
 
 
 class PublicClassHook(BaseModel):

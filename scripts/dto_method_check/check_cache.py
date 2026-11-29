@@ -1,5 +1,4 @@
 # ruff: file-ignore[implicit-namespace-package]
-
 import sqlite3
 from typing import ClassVar
 

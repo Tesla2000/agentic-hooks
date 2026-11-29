@@ -1,5 +1,4 @@
 # ruff: file-ignore[implicit-namespace-package]
-
 from collections.abc import Mapping
 from typing import ClassVar
 

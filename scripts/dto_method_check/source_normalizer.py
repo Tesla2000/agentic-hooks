@@ -1,5 +1,4 @@
 # ruff: file-ignore[implicit-namespace-package]
-
 import ast
 import hashlib
 from typing import ClassVar

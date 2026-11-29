@@ -8,12 +8,15 @@ import sys
 from pathlib import Path
 from typing import ClassVar
 
+from pydantic import BaseModel, ConfigDict
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from cache_connector import CacheConnector
 from check_cache import CheckCache
 from dto_method_checker import DtoMethodChecker
-from edit_preview import EditPreview
-from hook_input import HookInput
-from pydantic import BaseModel, ConfigDict
+from edit_payload.edit_preview import EditPreview
+from edit_payload.hook_input import HookInput
 
 
 class PreEditDtoHook(BaseModel):

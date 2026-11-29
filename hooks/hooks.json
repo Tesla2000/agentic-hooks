@@ -34,12 +34,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/check_public_classes.py\"",
+            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/public_class_check/check_public_classes.py\"",
             "timeout": 60
           },
           {
             "type": "command",
-            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/pre_edit_dto_methods.py\"",
+            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/dto_method_check/pre_edit_dto_methods.py\"",
             "timeout": 60
           }
         ]
@@ -94,7 +94,7 @@
           },
           {
             "type": "command",
-            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/stop_dto_methods.py\"",
+            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/dto_method_check/stop_dto_methods.py\"",
             "timeout": 600
           }
         ]

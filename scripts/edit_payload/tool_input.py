@@ -1,18 +1,18 @@
-# ruff: file-ignore[implicit-namespace-package]
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
+from edit_payload.replacement import Replacement
 
-class Replacement(BaseModel):
+
+class ToolInput(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(
         frozen=True, extra="ignore"
     )
 
-    old_string: str = ""
+    file_path: str = ""
+    content: str | None = None
+    old_string: str | None = None
     new_string: str = ""
     replace_all: bool = False
-
-    @property
-    def count(self) -> int:
-        return -1 if self.replace_all else 1
+    edits: tuple[Replacement, ...] = ()
