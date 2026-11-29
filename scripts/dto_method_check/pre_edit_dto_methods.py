@@ -17,6 +17,7 @@ from check_cache import CheckCache
 from dto_method_checker import DtoMethodChecker
 from edit_payload.edit_preview import EditPreview
 from edit_payload.hook_input import HookInput
+from edit_payload.project_paths import ProjectPaths
 
 
 class PreEditDtoHook(BaseModel):
@@ -41,7 +42,7 @@ class PreEditDtoHook(BaseModel):
     def _message(self, payload: HookInput) -> str:
         tool = payload.tool_input
         path = Path(tool.file_path)
-        if path.suffix != ".py" or "tests" in path.parts:
+        if path.suffix != ".py" or ProjectPaths.is_test_file(path):
             return ""
         return self.checker.check(
             tool.file_path, EditPreview.resulting_source(tool)

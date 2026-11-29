@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from edit_payload.edit_preview import EditPreview
 from edit_payload.hook_input import HookInput
+from edit_payload.project_paths import ProjectPaths
 from edit_payload.tool_input import ToolInput
 
 
@@ -41,7 +42,7 @@ class PublicClassHook(BaseModel):
     @classmethod
     def _violation_in(cls, tool: ToolInput) -> str:
         path = Path(tool.file_path)
-        if path.suffix != ".py" or "tests" in path.parts:
+        if path.suffix != ".py" or ProjectPaths.is_test_file(path):
             return ""
         return cls._violation(path, EditPreview.resulting_source(tool))
 
