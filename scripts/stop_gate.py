@@ -2,31 +2,69 @@
 """Shared base for Stop hooks that verify the work before Claude stops.
 
 A gate runs a check and, while it fails, blocks the stop (exit code 2) so
-Claude keeps fixing. After MAX_FAILURES failed attempts in a row it lets
-Claude stop and asks it to tell the user. Runs with the system python3
-outside the project venv, so it uses the standard library only.
+Claude keeps fixing and is told to ask the user with AskUserQuestion. After
+MAX_FAILURES failed attempts in a row it sounds the alarm and lets the stop
+happen (exit code 0), with a system message that the issues were not fixed,
+so the session cannot loop. Subclasses name the gate and implement run().
+Runs with the system python3 outside the project venv, so it uses the
+standard library only.
 """
 
 import json
 import os
+import subprocess  # ruff: ignore[suspicious-subprocess-import]  # nosec B404
 import sys
 import tempfile
+from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import ClassVar, NamedTuple, Self, TextIO
+from typing import ClassVar, TextIO
+
+from stop_request import StopRequest
 
 
-class StopRequest(NamedTuple):
-    session_id: str
-    transcript_path: str
+class StopGate(ABC):
+    MAX_FAILURES: ClassVar[int] = 5
+    OUTPUT_TAIL_LINES: ClassVar[int] = 80
+    BLOCK_EXIT_CODE: ClassVar[int] = 2
+    UNKNOWN_SESSION: ClassVar[str] = "unknown"
+    ALARM_SCRIPT: ClassVar[Path] = (
+        Path(__file__).resolve().parent / "notify.sh"
+    )
+    STUCK_NOTE: ClassVar[str] = (
+        "If you cannot fix this yourself, call the AskUserQuestion tool now "
+        "with the issues and the options. A question written as plain text in "
+        "your reply does not count and does not end the block. Do not retry "
+        "the same fix."
+    )
+    EXHAUSTED_NOTE: ClassVar[str] = (
+        "{title} failed {attempts} times in a row. The issues were NOT fixed. "
+        "The turn is allowed to stop so the session cannot loop; the user must "
+        "be told the issues remain."
+    )
 
     @classmethod
-    def read(cls, stream: TextIO) -> Self:
+    @abstractmethod
+    def gate_name(cls) -> str:
+        """Short id used in counter and log file names."""
+
+    @classmethod
+    @abstractmethod
+    def title(cls) -> str:
+        """Human name shown in messages."""
+
+    @classmethod
+    @abstractmethod
+    def run(cls) -> int:
+        """Run the check for one Stop request and return the exit code."""
+
+    @classmethod
+    def read_request(cls, stream: TextIO) -> StopRequest:
         try:
             payload = json.load(stream)
         except ValueError:
             payload = None
-        return cls(
-            cls._text(payload, "session_id") or StopGate.UNKNOWN_SESSION,
+        return StopRequest(
+            cls._text(payload, "session_id") or cls.UNKNOWN_SESSION,
             cls._text(payload, "transcript_path"),
         )
 
@@ -35,25 +73,9 @@ class StopRequest(NamedTuple):
         value = payload.get(key) if isinstance(payload, dict) else None
         return value if isinstance(value, str) else ""
 
-
-class StopGate:
-    GATE_NAME: ClassVar[str] = "gate"
-    TITLE: ClassVar[str] = "Check"
-    MAX_FAILURES: ClassVar[int] = 5
-    OUTPUT_TAIL_LINES: ClassVar[int] = 80
-    BLOCK_EXIT_CODE: ClassVar[int] = 2
-    UNKNOWN_SESSION: ClassVar[str] = "unknown"
-    STUCK_NOTE: ClassVar[str] = (
-        "If you are stuck and cannot fix this yourself, ask the user with "
-        "AskUserQuestion instead of retrying. Asking does not trigger this "
-        "validation."
-    )
-
     @staticmethod
     def project_dir() -> Path:
-        return Path(
-            os.environ.get("CLAUDE_PROJECT_DIR", Path.cwd())
-        ).resolve()
+        return Path(os.environ.get("CLAUDE_PROJECT_DIR", Path.cwd())).resolve()
 
     @staticmethod
     def edits_path(session_id: str) -> Path:
@@ -89,14 +111,14 @@ class StopGate:
     def counter_path(cls, session_id: str) -> Path:
         return (
             Path(tempfile.gettempdir())
-            / f"claude-{cls.GATE_NAME}-{session_id}.count"
+            / f"claude-{cls.gate_name()}-{session_id}.count"
         )
 
     @classmethod
     def log_path(cls, session_id: str) -> Path:
         return (
             Path(tempfile.gettempdir())
-            / f"claude-{cls.GATE_NAME}-{session_id}.log"
+            / f"claude-{cls.gate_name()}-{session_id}.log"
         )
 
     @classmethod
@@ -108,20 +130,40 @@ class StopGate:
     @classmethod
     def block(cls, session_id: str, output: str) -> int:
         attempt = cls._record_failure(session_id)
-        log_path = cls._save_output(session_id, output)
+        cls._save_output(session_id, output)
         if attempt > cls.MAX_FAILURES:
-            sys.stderr.write(
-                f"{cls.TITLE} still failing after {cls.MAX_FAILURES} "
-                "attempts; letting the model stop. Tell the user the check "
-                "is failing.\n"
+            return cls._exhausted(output, attempt)
+        return cls._stuck(session_id, output)
+
+    @classmethod
+    def alarm(cls) -> None:
+        try:
+            subprocess.run(  # nosec B603
+                ("bash", str(cls.ALARM_SCRIPT)),
+                capture_output=True,
+                check=False,
+                timeout=10,
             )
-            return 0
+        except (OSError, subprocess.SubprocessError):
+            return
+
+    @classmethod
+    def _exhausted(cls, output: str, attempt: int) -> int:
+        cls.alarm()
+        notice = cls.EXHAUSTED_NOTE.format(title=cls.title(), attempts=attempt)
+        sys.stderr.write(f"{cls._tail(output)}\n\n{notice}\n")
+        sys.stdout.write(json.dumps({"systemMessage": notice}) + "\n")
+        return 0
+
+    @classmethod
+    def _stuck(cls, session_id: str, output: str) -> int:
+        attempt = cls._failure_count(session_id)
         sys.stderr.write(
-            f"{cls.TITLE} failed (attempt {attempt}/{cls.MAX_FAILURES}). "
+            f"{cls.title()} failed (attempt {attempt}/{cls.MAX_FAILURES}). "
             "Fix the issues below before stopping.\n\n"
             f"{cls._tail(output)}\n\n"
-            f"Full output saved to {log_path} (read it if the tail above is "
-            "not enough).\n"
+            f"Full output saved to {cls.log_path(session_id)} (read it if the "
+            "tail above is not enough).\n"
             f"{cls.STUCK_NOTE}\n"
         )
         return cls.BLOCK_EXIT_CODE
@@ -143,13 +185,11 @@ class StopGate:
         return count
 
     @classmethod
-    def _save_output(cls, session_id: str, output: str) -> Path:
-        path = cls.log_path(session_id)
+    def _save_output(cls, session_id: str, output: str) -> None:
         try:
-            path.write_text(output)
+            cls.log_path(session_id).write_text(output)
         except OSError:
-            return path
-        return path
+            return
 
     @classmethod
     def _tail(cls, output: str) -> str:
