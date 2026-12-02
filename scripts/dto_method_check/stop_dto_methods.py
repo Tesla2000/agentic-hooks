@@ -13,7 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cache_connector import CacheConnector
 from check_cache import CheckCache
-from dto_method_checker import DtoMethodChecker
+from review_checker import ReviewChecker
+from review_entry import ReviewFile
 from stop_gate import StopGate
 
 
@@ -34,30 +35,29 @@ class StopDtoHook(StopGate):
     @classmethod
     def run(cls) -> int:
         request = cls.read_request(sys.stdin)
-        messages = cls._messages(cls._checker())
+        messages = cls._messages(ReviewChecker(cache=cls._cache()))
         if not messages:
             return cls.pass_gate(request.session_id)
         return cls.block(request.session_id, messages)
 
     @staticmethod
-    def _checker() -> DtoMethodChecker:
+    def _cache() -> CheckCache:
         connection = CacheConnector.connect(CacheConnector.DEFAULT_PATH)
-        return DtoMethodChecker(
-            cache=CheckCache(
-                connection=connection
-                if isinstance(connection, sqlite3.Connection)
-                else None
-            )
+        return CheckCache(
+            connection=connection
+            if isinstance(connection, sqlite3.Connection)
+            else None
         )
 
     @classmethod
-    def _messages(cls, checker: DtoMethodChecker) -> str:
+    def _messages(cls, checker: ReviewChecker) -> str:
         project = cls.project_dir()
-        return "".join(
-            checker.check(path, source)
+        files = tuple(
+            ReviewFile(label=path, source=source)
             for path in cls._changed_python_files(project)
             if (source := cls._source(project, path)) is not None
         )
+        return checker.check(files)
 
     @classmethod
     def _changed_python_files(cls, project: Path) -> tuple[str, ...]:

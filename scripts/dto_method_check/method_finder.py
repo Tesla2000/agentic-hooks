@@ -11,6 +11,7 @@ class MethodFinder(BaseModel):
         frozen=True, extra="forbid"
     )
 
+    PROTOCOL: ClassVar[str] = "Protocol"
     ALLOWED_DECORATORS: ClassVar[frozenset[str]] = frozenset(
         {
             "property",
@@ -29,9 +30,20 @@ class MethodFinder(BaseModel):
         candidates = (
             cls._report(node)
             for node in ast.walk(tree)
-            if isinstance(node, ast.ClassDef)
+            if isinstance(node, ast.ClassDef) and not cls._is_protocol(node)
         )
         return tuple(report for report in candidates if report is not None)
+
+    @classmethod
+    def _is_protocol(cls, node: ast.ClassDef) -> bool:
+        """A Protocol only declares a shape, so it is never a data class."""
+        return any(
+            cls._decorator_name(
+                base.value if isinstance(base, ast.Subscript) else base
+            )
+            == cls.PROTOCOL
+            for base in node.bases
+        )
 
     @classmethod
     def _report(cls, node: ast.ClassDef) -> ClassMethodReport | None:

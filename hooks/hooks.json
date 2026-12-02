@@ -89,12 +89,22 @@
           },
           {
             "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/stop_pytest.py\"",
+            "timeout": 600
+          },
+          {
+            "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/stop_unit_tests.py\"",
             "timeout": 600
           },
           {
             "type": "command",
             "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/dto_method_check/stop_dto_methods.py\"",
+            "timeout": 600
+          },
+          {
+            "type": "command",
+            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/branded_action_check/stop_branded_actions.py\"",
             "timeout": 600
           }
         ]

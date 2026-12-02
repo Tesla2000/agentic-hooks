@@ -5,9 +5,9 @@ from unittest.mock import patch
 import pytest
 from check_public_classes import PublicClassHook
 from class_kind import ClassKind
-from dto_method_checker import DtoMethodChecker
+from review_checker import ReviewChecker
 from check_cache import CheckCache
-from jev_classifier import JevClassifier
+from jev_review import JevReview
 from pre_edit_dto_methods import PreEditDtoHook
 
 _TWO_PUBLIC = "class One:\n    pass\n\n\nclass Two:\n    pass\n"
@@ -101,11 +101,11 @@ class TestPreEditDtoHook:
     ) -> None:
         monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
         hook = PreEditDtoHook(
-            checker=DtoMethodChecker(cache=CheckCache(connection=None))
+            checker=ReviewChecker(cache=CheckCache(connection=None)),
         )
         with patch.object(
-            JevClassifier,
-            JevClassifier.classify.__name__,
+            JevReview,
+            JevReview.classify.__name__,
             autospec=True,
             return_value=(ClassKind.data,),
         ):
@@ -121,11 +121,11 @@ class TestPreEditDtoHook:
     ) -> None:
         monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
         hook = PreEditDtoHook(
-            checker=DtoMethodChecker(cache=CheckCache(connection=None))
+            checker=ReviewChecker(cache=CheckCache(connection=None)),
         )
         with patch.object(
-            JevClassifier,
-            JevClassifier.classify.__name__,
+            JevReview,
+            JevReview.classify.__name__,
             autospec=True,
             return_value=(ClassKind.data,),
         ) as classify:
@@ -142,7 +142,7 @@ class TestPreEditDtoHook:
         monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
         monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
         hook = PreEditDtoHook(
-            checker=DtoMethodChecker(cache=CheckCache(connection=None))
+            checker=ReviewChecker(cache=CheckCache(connection=None)),
         )
         assert (
             hook.run(_write_payload(tmp_path / "m.py", _VALUE_HOLDER)) == 2
@@ -156,6 +156,6 @@ class TestPreEditDtoHookPayload:
     ) -> None:
         monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
         hook = PreEditDtoHook(
-            checker=DtoMethodChecker(cache=CheckCache(connection=None))
+            checker=ReviewChecker(cache=CheckCache(connection=None)),
         )
         assert hook.run("{not json") == 0

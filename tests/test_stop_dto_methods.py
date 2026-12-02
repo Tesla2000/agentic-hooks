@@ -8,8 +8,8 @@ import pytest
 from cache_connector import CacheConnector
 from check_cache import CheckCache
 from class_kind import ClassKind
-from dto_method_checker import DtoMethodChecker
-from jev_classifier import JevClassifier
+from review_checker import ReviewChecker
+from jev_review import JevReview
 from stop_dto_methods import StopDtoHook
 
 _GIT = ("git", "-c", "user.name=t", "-c", "user.email=t@example.com")
@@ -48,10 +48,10 @@ class TestStopDtoHookMessages:
         monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
         _git(tmp_path, "init", "-q")
         (tmp_path / "models.py").write_text(_VALUE_HOLDER)
-        checker = DtoMethodChecker(cache=CheckCache(connection=None))
+        checker = ReviewChecker(cache=CheckCache(connection=None))
         with patch.object(
-            JevClassifier,
-            JevClassifier.classify.__name__,
+            JevReview,
+            JevReview.classify.__name__,
             autospec=True,
             return_value=(ClassKind.data,),
         ):
@@ -64,7 +64,7 @@ class TestStopDtoHookMessages:
     ) -> None:
         monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
         _git(tmp_path, "init", "-q")
-        checker = DtoMethodChecker(cache=CheckCache(connection=None))
+        checker = ReviewChecker(cache=CheckCache(connection=None))
         assert StopDtoHook._messages(checker) == ""
 
     @staticmethod
@@ -96,7 +96,7 @@ class TestStopDtoHookDetails:
         monkeypatch.setattr(
             CacheConnector, "DEFAULT_PATH", tmp_path / "c.sqlite3"
         )
-        assert isinstance(StopDtoHook._checker(), DtoMethodChecker)
+        assert isinstance(StopDtoHook._cache(), CheckCache)
 
     @staticmethod
     def test_missing_git_gives_no_changed_files(
@@ -133,8 +133,8 @@ class TestStopDtoHookBlocks:
         _git(tmp_path, "init", "-q")
         (tmp_path / "models.py").write_text(_VALUE_HOLDER)
         with patch.object(
-            JevClassifier,
-            JevClassifier.classify.__name__,
+            JevReview,
+            JevReview.classify.__name__,
             autospec=True,
             return_value=(ClassKind.data,),
         ):

@@ -89,3 +89,42 @@ class TestMethodFinderOtherDecorators:
         )
         reports = MethodFinder.reports(ast.parse(source))
         assert [report.forbidden_methods for report in reports] == [("run",)]
+
+
+class TestMethodFinderProtocols:
+    @staticmethod
+    @pytest.mark.parametrize(
+        "base",
+        ["Protocol", "typing.Protocol", "Protocol[T]", "Base, Protocol"],
+    )
+    def test_protocol_methods_are_not_reported(base: str) -> None:
+        source = (
+            f"class Shape({base}):\n"
+            "    wood: int\n\n"
+            "    def model_copy(self) -> Self: ...\n"
+        )
+        assert MethodFinder.reports(ast.parse(source)) == ()
+
+    @staticmethod
+    def test_class_extending_a_protocol_subclass_is_still_reported() -> None:
+        source = (
+            "class Impl(Shape):\n"
+            "    def total(self) -> int:\n"
+            "        return 1\n"
+        )
+        assert [r.name for r in MethodFinder.reports(ast.parse(source))] == [
+            "Impl"
+        ]
+
+    @staticmethod
+    def test_protocol_nested_in_a_class_does_not_hide_the_outer_class() -> None:
+        source = (
+            "class Outer:\n"
+            "    def total(self) -> int:\n"
+            "        return 1\n\n"
+            "    class Inner(Protocol):\n"
+            "        def go(self) -> None: ...\n"
+        )
+        assert [r.name for r in MethodFinder.reports(ast.parse(source))] == [
+            "Outer"
+        ]
