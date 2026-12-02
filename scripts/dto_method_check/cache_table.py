@@ -7,3 +7,4 @@ class CacheTable(StrEnum):
     clean_sources = auto()
     validator_verdicts = auto()
     branded_verdicts = auto()
+    name_verdicts = auto()

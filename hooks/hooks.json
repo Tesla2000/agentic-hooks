@@ -41,6 +41,11 @@
             "type": "command",
             "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/dto_method_check/pre_edit_dto_methods.py\"",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/method_name_check/pre_edit_method_names.py\"",
+            "timeout": 60
           }
         ]
       }
@@ -105,6 +110,11 @@
           {
             "type": "command",
             "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/branded_action_check/stop_branded_actions.py\"",
+            "timeout": 600
+          },
+          {
+            "type": "command",
+            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/method_name_check/stop_method_names.py\"",
             "timeout": 600
           }
         ]
