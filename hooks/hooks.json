@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/notify.sh\""
+            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_NOTIFICATION:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/notifier.json\")}\""
           }
         ]
       }
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/notify.sh\""
+            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_PRE_TOOL_USE_ASK_USER_QUESTION:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/notifier.json\")}\""
           }
         ]
       },
@@ -25,22 +25,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/guard_file_edits.py\""
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/public_class_check/check_public_classes.py\"",
-            "timeout": 60
-          },
-          {
-            "type": "command",
-            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/dto_method_check/pre_edit_dto_methods.py\"",
-            "timeout": 60
+            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_PRE_TOOL_USE_EDIT:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/pre_tool_use_edit.json\")}\"",
+            "timeout": 180
           }
         ]
       }
@@ -51,16 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/notify.sh\""
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/record_edit.py\""
+            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_POST_TOOL_USE_EXIT_PLAN_MODE:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/notifier.json\")}\""
           }
         ]
       }
@@ -70,7 +47,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/translate_host_paths.py\""
+            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_USER_PROMPT_SUBMIT:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/user_prompt_submit.json\")}\""
           }
         ]
       }
@@ -80,32 +57,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/notify.sh\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/stop_precommit.py\"",
-            "timeout": 600
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/stop_pytest.py\"",
-            "timeout": 600
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/stop_unit_tests.py\"",
-            "timeout": 600
-          },
-          {
-            "type": "command",
-            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/dto_method_check/stop_dto_methods.py\"",
-            "timeout": 600
-          },
-          {
-            "type": "command",
-            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/branded_action_check/stop_branded_actions.py\"",
-            "timeout": 600
+            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_STOP:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/stop.json\")}\"",
+            "timeout": 1800
           }
         ]
       }

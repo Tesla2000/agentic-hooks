@@ -1,0 +1,234 @@
+import ast
+from collections import Counter
+
+from pydantic import BaseModel, ConfigDict
+
+from agentic_hooks.classifier import SourceFile
+from agentic_hooks.hooks.stop_typeguard_actions._action_report import ActionReport
+
+
+class ActionFinder(BaseModel):
+    """Finds action classes and checks the mechanical parts of the brand pattern.
+
+    An action is a class that defines both `can_be_performed` and `perform`.
+    Abstract bases and generic bases (guarding a type parameter) are skipped.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    check: str = "can_be_performed"
+    perform: str = "perform"
+    brand_member: str = "__"
+    unreachable: str = "Never"
+    guard: str = "TypeGuard"
+    wrong_guard: str = "TypeIs"
+    abstract: str = "abstractmethod"
+    new_type: str = "NewType"
+    cast: str = "cast"
+
+    def reports(self, file: SourceFile) -> tuple[ActionReport, ...]:
+        try:
+            tree = ast.parse(file.source)
+        except (SyntaxError, ValueError):
+            return ()
+        classes = tuple(
+            node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
+        )
+        by_name = {node.name: node for node in classes}
+        actions = tuple(node for node in classes if self._is_action(node))
+        uses = Counter(self._guarded(action) for action in actions)
+        return tuple(
+            ActionReport(
+                label=file.label,
+                name=action.name,
+                line=action.lineno,
+                source=self._source(action, by_name),
+                problems=self._problems(action, tree, by_name, uses),
+            )
+            for action in actions
+        )
+
+    def _is_action(self, node: ast.ClassDef) -> bool:
+        check = self._method(node, self.check)
+        return (
+            check is not None
+            and self._method(node, self.perform) is not None
+            and not self._is_abstract(check)
+            and self._guarded(node) not in self._type_parameters(node)
+        )
+
+    def _problems(
+        self,
+        action: ast.ClassDef,
+        tree: ast.Module,
+        by_name: dict[str, ast.ClassDef],
+        uses: Counter[str],
+    ) -> tuple[str, ...]:
+        guarded = self._guarded(action)
+        found = (
+            self._guard_problem(action),
+            self._perform_problem(action, guarded),
+            self._brand_problem(guarded, by_name, tree),
+            self._shared_problem(guarded, uses),
+        )
+        return tuple(problem for problem in found if problem)
+
+    def _guard_problem(self, action: ast.ClassDef) -> str:
+        check = self._method(action, self.check)
+        guard = None if check is None else self._guard(check)
+        if guard is None:
+            return "can_be_performed must return TypeGuard[<brand>]"
+        if self._guard_name(guard) == self.wrong_guard:
+            return (
+                "can_be_performed returns TypeIs; use TypeGuard so the "
+                "negative branch is not narrowed"
+            )
+        return ""
+
+    def _perform_problem(self, action: ast.ClassDef, guarded: str) -> str:
+        perform = self._method(action, self.perform)
+        taken = "" if perform is None else self._first_parameter(perform)
+        if not guarded or taken == guarded:
+            return ""
+        return (
+            f"perform takes `{taken or 'an unannotated input'}` but "
+            f"can_be_performed narrows to `{guarded}`"
+        )
+
+    def _brand_problem(
+        self,
+        guarded: str,
+        by_name: dict[str, ast.ClassDef],
+        tree: ast.Module,
+    ) -> str:
+        if not guarded.isidentifier():
+            return ""
+        brand = by_name.get(guarded)
+        if self._is_new_type(tree, guarded):
+            return self._new_type_problem(guarded, tree)
+        if brand is None:
+            return ""
+        if not guarded.startswith("_") or not self._declares_member(brand):
+            return (
+                f"brand `{guarded}` must be private and declare "
+                f"`{self.brand_member}: {self.unreachable}` (a NewType brand "
+                "cannot wrap a Protocol, so a Protocol input needs this member)"
+            )
+        if self._is_forged(tree, guarded):
+            return f"brand `{guarded}` is constructed or cast"
+        return ""
+
+    def _new_type_problem(self, guarded: str, tree: ast.Module) -> str:
+        if not guarded.startswith("_"):
+            return f"NewType brand `{guarded}` must be private"
+        if self._is_forged(tree, guarded):
+            return f"brand `{guarded}` is constructed or cast"
+        return ""
+
+    @staticmethod
+    def _shared_problem(guarded: str, uses: Counter[str]) -> str:
+        if guarded and uses[guarded] > 1:
+            return f"brand `{guarded}` is shared by {uses[guarded]} actions"
+        return ""
+
+    def _source(self, action: ast.ClassDef, by_name: dict[str, ast.ClassDef]) -> str:
+        brand = by_name.get(self._guarded(action))
+        parts = (action, brand) if brand is not None else (action,)
+        return "\n\n".join(ast.unparse(part) for part in parts)
+
+    def _declares_member(self, brand: ast.ClassDef) -> bool:
+        return any(
+            isinstance(child, ast.AnnAssign)
+            and isinstance(child.target, ast.Name)
+            and child.target.id == self.brand_member
+            and self._name(child.annotation) == self.unreachable
+            for child in brand.body
+        )
+
+    def _is_new_type(self, tree: ast.Module, name: str) -> bool:
+        return any(
+            isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Call)
+            and self._name(node.value.func) == self.new_type
+            and any(
+                isinstance(target, ast.Name) and target.id == name
+                for target in node.targets
+            )
+            for node in ast.walk(tree)
+        )
+
+    def _is_forged(self, tree: ast.Module, name: str) -> bool:
+        calls = tuple(node for node in ast.walk(tree) if isinstance(node, ast.Call))
+        return any(
+            self._name(call.func) == name
+            or (
+                self._name(call.func) == self.cast
+                and bool(call.args)
+                and ast.unparse(call.args[0]) == name
+            )
+            for call in calls
+        )
+
+    def _guarded(self, action: ast.ClassDef) -> str:
+        check = self._method(action, self.check)
+        guard = None if check is None else self._guard(check)
+        return "" if guard is None else ast.unparse(guard.slice)
+
+    def _guard(
+        self, method: ast.FunctionDef | ast.AsyncFunctionDef
+    ) -> ast.Subscript | None:
+        returns = method.returns
+        if isinstance(returns, ast.Subscript) and self._guard_name(returns) in {
+            self.guard,
+            self.wrong_guard,
+        }:
+            return returns
+        return None
+
+    def _guard_name(self, guard: ast.Subscript) -> str:
+        return self._name(guard.value)
+
+    def _first_parameter(self, method: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+        parameters = (*method.args.posonlyargs, *method.args.args)[1:]
+        if not parameters or parameters[0].annotation is None:
+            return ""
+        return ast.unparse(parameters[0].annotation)
+
+    @staticmethod
+    def _method(
+        node: ast.ClassDef, name: str
+    ) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
+        return next(
+            (
+                child
+                for child in node.body
+                if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef)
+                and child.name == name
+            ),
+            None,
+        )
+
+    def _is_abstract(self, method: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+        return any(
+            self._name(decorator) == self.abstract
+            for decorator in method.decorator_list
+        )
+
+    @staticmethod
+    def _type_parameters(node: ast.ClassDef) -> frozenset[str]:
+        return frozenset(
+            parameter.name
+            for parameter in node.type_params
+            if isinstance(parameter, ast.TypeVar | ast.ParamSpec | ast.TypeVarTuple)
+        )
+
+    def _name(self, node: ast.expr) -> str:
+        match node:
+            case ast.Name(id=name):
+                return name
+            case ast.Attribute(attr=attr):
+                return attr
+            case ast.Call(func=func):
+                return self._name(func)
+            case _:
+                return ""

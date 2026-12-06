@@ -1,0 +1,58 @@
+import asyncio
+from abc import ABC, abstractmethod
+
+from pydantic import BaseModel, ConfigDict, InstanceOf
+
+from agentic_hooks.classifier._classification_failure import ClassificationFailure
+from agentic_hooks.classifier._source_file import SourceFile
+from agentic_hooks.classifier.cache import Cache, CacheFailure
+from agentic_hooks.classifier.model_provider._model_provider import ModelProvider
+
+
+class Classifier[Verdicts: BaseModel](BaseModel, ABC):
+    """Answers one question about a source file with a verdict model.
+
+    Answers are read from and written to ``cache``, so a file is only asked
+    about once. The cache must already be configured for this question and for
+    this classifier. Subclasses only say how to ask.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    model_provider: InstanceOf[ModelProvider[Verdicts]]
+    cache: InstanceOf[Cache[Verdicts]]
+
+    async def classify(
+        self, file: SourceFile, instruction: str
+    ) -> Verdicts | ClassificationFailure:
+        cached = self.cache.get(file)
+        if isinstance(cached, CacheFailure):
+            return ClassificationFailure(reason=f"cache: {cached.reason}")
+        if cached is not None:
+            return cached
+        verdict = await self._ask(file, instruction)
+        if isinstance(verdict, ClassificationFailure):
+            return verdict
+        stored = self.cache.put(file, verdict)
+        if isinstance(stored, CacheFailure):
+            return ClassificationFailure(reason=f"cache: {stored.reason}")
+        return verdict
+
+    async def classify_all(
+        self, files: tuple[SourceFile, ...], instruction: str
+    ) -> tuple[Verdicts, ...] | ClassificationFailure:
+        """One verdict per file, in order, or the first failure."""
+        results = await asyncio.gather(
+            *(self.classify(file, instruction) for file in files)
+        )
+        verdicts: list[Verdicts] = []
+        for result in results:
+            if isinstance(result, ClassificationFailure):
+                return result
+            verdicts.append(result)
+        return tuple(verdicts)
+
+    @abstractmethod
+    async def _ask(
+        self, file: SourceFile, instruction: str
+    ) -> Verdicts | ClassificationFailure: ...
