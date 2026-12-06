@@ -140,18 +140,18 @@ PreToolUse on edits. It checks the edited file with the DTO method check (see [C
 
 ### pre_edit_name_hook
 
-PreToolUse on edits. A method name must be verb-based; a class, field or property name must be noun-based. The classifier gets names only, never class source, with one call per uncached name. Dunders, validators and property setters and deleters are skipped. Every class in the edited file is checked, so existing names can block an edit. It takes `classifier` and `cache` keys.
+PreToolUse on edits. A method name must be verb-based; a class, field or property name must be noun-based. Jev only answers whether each name is noun-based or verb-based; it gets the name alone, uncached names share a request, and the answer is cached per name. `model_` names are skipped, and `is_`, `has_` and `can_` fields are accepted. Dunders, validators and property setters and deleters are skipped. Every class in the edited file is checked, so existing names can block an edit. It takes `model` and `cache` keys.
 
 ```json
-{"type": "pre_edit_name_hook", "classifier": {"type": "jev"}}
+{"type": "pre_edit_name_hook", "model": "jev-1.13.0"}
 ```
 
 ### stop_name_hook
 
-Stop gate. The name check of `pre_edit_name_hook` on every changed Python file. It fails closed. It takes `classifier` and `cache` keys.
+Stop gate. The name check of `pre_edit_name_hook` on every changed Python file. It fails closed. It takes `model` and `cache` keys.
 
 ```json
-{"type": "stop_name_hook", "classifier": {"type": "jev"}}
+{"type": "stop_name_hook", "model": "jev-1.13.0"}
 ```
 
 ### precommit_gate

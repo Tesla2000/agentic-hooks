@@ -13,7 +13,9 @@ class NameFinder(BaseModel):
 
     Fields and properties are attributes; other functions are methods. Dunders,
     validators and property setters and deleters are skipped because their
-    names are fixed elsewhere.
+    names are fixed elsewhere, as are ``model_`` names, which belong to
+    pydantic. Boolean attributes named ``is_``, ``has_`` or ``can_`` are
+    accepted without asking.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -31,7 +33,8 @@ class NameFinder(BaseModel):
             "overload",
         }
     )
-    skipped_names: frozenset[str] = frozenset({"model_config"})
+    skipped_prefixes: tuple[str, ...] = ("model_",)
+    boolean_prefixes: tuple[str, ...] = ("is_", "has_", "can_")
     decorator_name: DecoratorName = Field(default_factory=DecoratorName)
 
     def reports(self, file: SourceFile) -> tuple[NameReport, ...]:
@@ -51,7 +54,7 @@ class NameFinder(BaseModel):
         for child in node.body:
             kind = self._kind(child)
             name = self._name(child)
-            if kind is not None and name:
+            if kind is not None and name and not self._is_flag(kind, name):
                 found.setdefault((kind, name), child.lineno)
         return (
             NameReport(
@@ -72,6 +75,9 @@ class NameFinder(BaseModel):
                 for (kind, name), line in found.items()
             ),
         )
+
+    def _is_flag(self, kind: NameKind, name: str) -> bool:
+        return kind is NameKind.attribute and name.startswith(self.boolean_prefixes)
 
     def _kind(self, child: ast.stmt) -> NameKind | None:
         if isinstance(child, ast.AnnAssign):
@@ -96,4 +102,4 @@ class NameFinder(BaseModel):
         if raw.startswith("__") and raw.endswith("__"):
             return ""
         name = raw.lstrip("_")
-        return "" if name in self.skipped_names else name
+        return "" if name.startswith(self.skipped_prefixes) else name

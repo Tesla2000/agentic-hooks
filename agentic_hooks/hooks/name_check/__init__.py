@@ -1,3 +1,3 @@
-from ._name_check_suite import NameCheckSuite
+from ._name_checker import NameChecker
 
-__all__ = ["NameCheckSuite"]
+__all__ = ["NameChecker"]
