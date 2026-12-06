@@ -184,7 +184,7 @@ def test_a_user_cache_and_classifier_can_be_chosen_by_the_hook_config(
     assert "Resources" in capsys.readouterr().err
     assert len(_ASKED) == 1
     ((namespace, _),) = _STORED
-    assert namespace.startswith("ClassCriteria:")
+    assert namespace == "ClassCriteria"
 
 
 def test_the_user_cache_answers_the_next_run(

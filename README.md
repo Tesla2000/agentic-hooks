@@ -90,7 +90,9 @@ Classifiers and caches. The DTO, name and branded-action hooks ask a classifier 
 - `classifier`: `{"type": "jev"}` (default, TypeSafe `system_one`, reads `TYPESAFE_API_KEY`), `{"type": "openai", "model": ..., "api_key": ..., "base_url": ...}`, or `{"type": "litellm", "model": ..., "api_key": ..., "base_url": ...}`. For `openai` and `litellm`, a `True` answer counts as probability 1.0 and `False` as 0.0.
 - `cache`: `{"type": "postgres", "connector": {...}}` (default when `POSTGRES_URL` is set; the connector reads `POSTGRES_URL` and `POSTGRES_CONNECT_TIMEOUT`, and an unreachable database blocks the check), `{"type": "sqlite"}` (default otherwise, `$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`; set `connector.path` to change it), or `{"type": "mysql", "connector": {...}}`. The MySQL connector reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` and `MYSQL_CONNECT_TIMEOUT` when the config does not set them, and the database must exist.
 
-A cache entry is keyed by the normalized source of the file and by a namespace that names the question (for example `ClassCriteria:<instruction>`). The namespace does not name the classifier or its model, so switching classifier on the same cache file returns the old answers. Use a different SQLite path or MySQL database when you switch.
+A cache entry is found by the normalized source (formatting and comments removed) and the name of the check, such as `ClassCriteria`. The prompt, the classifier and its model are not part of it, so changing any of them returns the old answers until the stored ones are removed or you use another database.
+
+The `postgres` cache is an append-only event log, `verdict_events`: each new answer adds a row with `recorded_at`, `check_name`, `code_hash`, the normalized `code`, the file (`label`), the `project` and the `verdict`. Reads take the latest row. A cache hit adds nothing.
 
 ### out_of_scope_edits_preventer
 

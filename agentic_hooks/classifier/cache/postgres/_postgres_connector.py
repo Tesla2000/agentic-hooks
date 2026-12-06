@@ -18,8 +18,14 @@ class PostgresConnector(BaseSettings):
     url: SecretStr = SecretStr("")
     connect_timeout: int = 5
     schema_sql: str = (
-        "CREATE TABLE IF NOT EXISTS verdicts ("
-        "cache_key CHAR(64) PRIMARY KEY, cache_value TEXT NOT NULL)"
+        "CREATE TABLE IF NOT EXISTS verdict_events ("
+        "id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
+        "recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(), "
+        "check_name TEXT NOT NULL, code_hash CHAR(64) NOT NULL, "
+        "code TEXT NOT NULL, label TEXT NOT NULL, project TEXT NOT NULL, "
+        "verdict TEXT NOT NULL); "
+        "CREATE INDEX IF NOT EXISTS verdict_events_lookup "
+        "ON verdict_events (check_name, code_hash, id)"
     )
 
     def connect(self) -> psycopg.Connection | psycopg.Error | OSError:

@@ -46,7 +46,7 @@ class DtoMethodChecker(FileChecker):
             {
                 **data["cache_config"],
                 "model_provider": data["model_provider"],
-                "namespace": f"{ClassCriteria.__name__}:{CLASS_INSTRUCTION}",
+                "namespace": ClassCriteria.__name__,
             }
         )
     )

@@ -148,6 +148,10 @@ def jev(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     return asked
 
 
+def _names(*names: str) -> tuple[SourceFile, ...]:
+    return tuple(SourceFile(label="a.py", source=name) for name in names)
+
+
 def _classifier(**cache: object) -> JevNameClassifier:
     return JevNameClassifier(
         cache=MemoryCache[NameForm](model_provider=NameFormProvider(), **cache)
@@ -185,15 +189,15 @@ async def test_a_noun_method_and_a_verb_class_are_reported(jev: AsyncMock) -> No
 
 async def test_answers_are_cached(jev: AsyncMock) -> None:
     classifier = _classifier()
-    assert await classifier.classify(("a", "a")) == (0.0, 0.0)
-    assert await classifier.classify(("a",)) == (0.0,)
+    assert await classifier.classify(_names("a", "a")) == (0.0, 0.0)
+    assert await classifier.classify(_names("a")) == (0.0,)
     assert jev.await_count == 1
 
 
 @pytest.mark.parametrize("failing", ["read_failure", "write_failure"])
 async def test_a_cache_failure_is_returned(jev: AsyncMock, failing: str) -> None:
     classifier = _classifier(**{failing: CacheFailure(reason="down")})
-    assert "cache: down" in str(await classifier.classify(("a",)))
+    assert "cache: down" in str(await classifier.classify(_names("a")))
 
 
 @pytest.mark.parametrize(
@@ -261,4 +265,4 @@ async def test_a_client_that_cannot_start_blocks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("TYPESAFE_API_KEY")
-    assert "TYPESAFE" in str(await _classifier().classify(("a",)))
+    assert "TYPESAFE" in str(await _classifier().classify(_names("a")))

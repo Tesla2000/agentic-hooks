@@ -55,7 +55,7 @@ class BrandedReviewChecker(BaseModel):
             {
                 **data["cache_config"],
                 "model_provider": data["model_provider"],
-                "namespace": f"{ActionCriteria.__name__}:{_ACTION_INSTRUCTION}",
+                "namespace": ActionCriteria.__name__,
             }
         )
     )

@@ -164,7 +164,7 @@ def test_the_default_classifier_is_jev_with_a_cache() -> None:
     classifier = BrandedReviewChecker().classifier
     assert isinstance(classifier, JevClassifier)
     assert isinstance(classifier.cache, SqliteCache)
-    assert classifier.cache.namespace.startswith("ActionCriteria:")
+    assert classifier.cache.namespace == "ActionCriteria"
 
 
 def test_action_verdicts_are_three_independent_probabilities() -> None:

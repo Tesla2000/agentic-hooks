@@ -32,13 +32,16 @@ class JevNameClassifier(BaseModel):
     max_concurrency: PositiveInt = 16
 
     async def classify(
-        self, names: tuple[str, ...]
+        self, files: tuple[SourceFile, ...]
     ) -> tuple[float, ...] | ClassificationFailure:
-        """One verb probability per name, in order, or the first failure."""
-        unique = tuple(dict.fromkeys(names))
-        cached = await asyncio.to_thread(
-            self.cache.get_many, tuple(map(self._file, unique))
-        )
+        """One verb probability per name, in order, or the first failure.
+
+        Each file's ``source`` is a name and its ``label`` says where it is.
+        """
+        unique: dict[str, SourceFile] = {}
+        for file in files:
+            unique.setdefault(file.source, file)
+        cached = await asyncio.to_thread(self.cache.get_many, tuple(unique.values()))
         if isinstance(cached, CacheFailure):
             return ClassificationFailure(reason=f"cache: {cached.reason}")
         forms = {
@@ -46,41 +49,41 @@ class JevNameClassifier(BaseModel):
             for name, form in zip(unique, cached, strict=True)
             if form is not None
         }
-        uncached = tuple(name for name in unique if name not in forms)
+        uncached = tuple(file for name, file in unique.items() if name not in forms)
         if uncached:
             answers = await self._ask_all(uncached)
             if isinstance(answers, ClassificationFailure):
                 return answers
             forms.update(answers)
-        return tuple(forms[name].verb for name in names)
+        return tuple(forms[file.source].verb for file in files)
 
     async def _ask_all(
-        self, names: tuple[str, ...]
+        self, files: tuple[SourceFile, ...]
     ) -> Mapping[str, NameForm] | ClassificationFailure:
         """Asks in parallel and caches every answer, even if another fails."""
         slots = asyncio.Semaphore(self.max_concurrency)
         try:
             async with AsyncTypeSafeClient(model=self.model) as client:
                 results = await asyncio.gather(
-                    *(self._ask(client, slots, name) for name in names)
+                    *(self._ask(client, slots, file.source) for file in files)
                 )
         except TypeSafeError as exc:
             return ClassificationFailure(reason=str(exc))
         answered = {
-            name: result
-            for name, result in zip(names, results, strict=True)
+            file: result
+            for file, result in zip(files, results, strict=True)
             if isinstance(result, NameForm)
         }
         stored = await asyncio.to_thread(
             self.cache.put_many,
-            tuple(map(self._file, answered)),
+            tuple(answered),
             tuple(answered.values()),
         )
         if isinstance(stored, CacheFailure):
             return ClassificationFailure(reason=f"cache: {stored.reason}")
         return next(
             (r for r in results if isinstance(r, ClassificationFailure)),
-            answered,
+            {file.source: form for file, form in answered.items()},
         )
 
     async def _ask(
@@ -103,7 +106,3 @@ class JevNameClassifier(BaseModel):
             return NameForm.model_validate({"verb": answer.probabilities.get("verb")})
         except (TypeSafeError, ValidationError) as exc:
             return ClassificationFailure(reason=str(exc))
-
-    @staticmethod
-    def _file(name: str) -> SourceFile:
-        return SourceFile(label=name, source=name)

@@ -128,3 +128,19 @@ def test_bulk_access_to_an_unreachable_server_is_a_failure(
     expected = CacheFailure(reason="PostgreSQL OSError")
     assert _cache().get_many((_FILE,)) == expected
     assert _cache().put_many((_FILE,), (_Value(text="v"),)) == expected
+
+
+def test_every_write_adds_an_event_and_the_latest_wins(
+    database: PostgresDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", "/project")
+    cache = _cache()
+    cache.put(SourceFile(label="a.py", source="x = 1  # old\n"), _Value(text="a"))
+    cache.put(SourceFile(label="b.py", source="x=1\n"), _Value(text="b"))
+    assert [row[2:5] for row in database.rows] == [
+        ("x = 1", "a.py", "/project"),
+        ("x = 1", "b.py", "/project"),
+    ]
+    assert cache.get(_FILE) == _Value(text="b")
+    other = PostgresCache(model_provider=_Provider(), namespace="other")
+    assert other.get(_FILE) is None

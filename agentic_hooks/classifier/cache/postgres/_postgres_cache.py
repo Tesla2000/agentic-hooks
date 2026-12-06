@@ -1,5 +1,7 @@
 import hashlib
+import os
 from contextlib import closing
+from pathlib import Path
 
 import psycopg
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -13,21 +15,29 @@ from agentic_hooks.classifier.cache.postgres._postgres_connector import (
     PostgresConnector,
 )
 
-_SELECT = "SELECT cache_value FROM verdicts WHERE cache_key = %s"
-_SELECT_MANY = "SELECT cache_key, cache_value FROM verdicts WHERE cache_key = ANY(%s)"
-_UPSERT = (
-    "INSERT INTO verdicts (cache_key, cache_value) VALUES (%s, %s) "
-    "ON CONFLICT (cache_key) DO UPDATE SET cache_value = EXCLUDED.cache_value"
+_SELECT = (
+    "SELECT verdict FROM verdict_events WHERE check_name = %s AND code_hash = %s "
+    "ORDER BY id DESC LIMIT 1"
+)
+_SELECT_MANY = (
+    "SELECT DISTINCT ON (code_hash) code_hash, verdict FROM verdict_events "
+    "WHERE check_name = %s AND code_hash = ANY(%s) ORDER BY code_hash, id DESC"
+)
+_INSERT = (
+    "INSERT INTO verdict_events "
+    "(check_name, code_hash, code, label, project, verdict) "
+    "VALUES (%s, %s, %s, %s, %s, %s)"
 )
 
 
 class PostgresCache[Value: BaseModel](Cache[Value]):
-    """Keeps stored values in a PostgreSQL table, keyed by the file's normalized source.
+    """Appends every stored value to a PostgreSQL event log and reads the latest.
 
-    ``namespace`` is set by whoever builds the cache. It must identify the
-    question being asked, so two questions about the same file never share a
-    value. A failure names only the error's class, because the driver's message
-    can repeat the connection URL.
+    A row holds the normalized code, the file it came from (``label``), the
+    project and the time. Rows are never updated or deleted. A value is found
+    by the hash of the normalized code among the rows of ``namespace``, which
+    names the check and not its prompt. A failure names only the error's class,
+    because the driver's message can repeat the connection URL.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -35,6 +45,9 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
     namespace: str
     connector: PostgresConnector = Field(default_factory=PostgresConnector)
     normalizer: SourceNormalizer = Field(default_factory=SourceNormalizer)
+    project: str = Field(
+        default_factory=lambda: os.environ.get("CLAUDE_PROJECT_DIR", str(Path.cwd()))
+    )
 
     @field_validator("connector", mode="before")
     @classmethod
@@ -49,7 +62,7 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
         with closing(connection):
             try:
                 with connection.cursor() as cursor:
-                    cursor.execute(_SELECT, (self._key(file),))
+                    cursor.execute(_SELECT, (self.namespace, self._key(file)))
                     row = cursor.fetchone()
             except psycopg.Error as exc:
                 return self._failure(exc)
@@ -62,7 +75,7 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
         with closing(connection):
             try:
                 with connection.cursor() as cursor:
-                    cursor.execute(_UPSERT, (self._key(file), stored))
+                    cursor.execute(_INSERT, self._event(file, stored))
             except psycopg.Error as exc:
                 return self._failure(exc)
         return None
@@ -77,7 +90,7 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
         with closing(connection):
             try:
                 with connection.cursor() as cursor:
-                    cursor.execute(_SELECT_MANY, (keys,))
+                    cursor.execute(_SELECT_MANY, (self.namespace, keys))
                     found = {str(row[0]): str(row[1]) for row in cursor.fetchall()}
             except psycopg.Error as exc:
                 return self._failure(exc)
@@ -91,8 +104,7 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
             try:
                 with connection.cursor() as cursor:
                     cursor.executemany(
-                        _UPSERT,
-                        [(self._key(e.file), e.stored) for e in entries],
+                        _INSERT, [self._event(e.file, e.stored) for e in entries]
                     )
             except psycopg.Error as exc:
                 return self._failure(exc)
@@ -100,7 +112,17 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
 
     def _key(self, file: SourceFile) -> str:
         normalized = self.normalizer.normalize(file.source)
-        return hashlib.sha256(f"{self.namespace}\0{normalized}".encode()).hexdigest()
+        return hashlib.sha256(normalized.encode()).hexdigest()
+
+    def _event(self, file: SourceFile, stored: str) -> tuple[str, ...]:
+        return (
+            self.namespace,
+            self._key(file),
+            self.normalizer.normalize(file.source),
+            file.label,
+            self.project,
+            stored,
+        )
 
     @staticmethod
     def _failure(error: Exception) -> CacheFailure:

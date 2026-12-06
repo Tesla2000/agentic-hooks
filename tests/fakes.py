@@ -105,6 +105,7 @@ class MysqlCursor:
     def __init__(self, database: "MysqlDatabase") -> None:
         self._database = database
         self._row: tuple[str] | None = None
+        self._found: list[tuple[str, str]] = []
 
     def __enter__(self) -> Self:
         return self
@@ -159,6 +160,7 @@ class PostgresCursor:
     def __init__(self, database: "PostgresDatabase") -> None:
         self._database = database
         self._row: tuple[str] | None = None
+        self._found: list[tuple[str, str]] = []
 
     def __enter__(self) -> Self:
         return self
@@ -171,16 +173,22 @@ class PostgresCursor:
         if self._database.fail_on in text:
             raise self._database.error("bad sql")
         if text.startswith("SELECT") and "ANY" not in text:
-            value = self._database.rows.get(params[0])
-            self._row = None if value is None else (value,)
+            found = self._database.find_latest(params[0], params[1])
+            self._row = None if found is None else (found,)
+        elif text.startswith("SELECT"):
+            self._found = [
+                (key, value)
+                for key in params[1]
+                if (value := self._database.find_latest(params[0], key)) is not None
+            ]
         if text.startswith("INSERT"):
-            self._database.rows[params[0]] = params[1]
+            self._database.rows.append(params)
 
     def fetchone(self) -> tuple[str] | None:
         return self._row
 
     def fetchall(self) -> list[tuple[str, str]]:
-        return list(self._database.rows.items())
+        return self._found
 
     def executemany(self, sql: str, params: list[tuple[str, str]]) -> None:
         for item in params:
@@ -199,15 +207,18 @@ class PostgresConnection:
 
 
 class PostgresDatabase:
-    """A table of key to value that stands in for a PostgreSQL server."""
+    """An event table that stands in for a PostgreSQL server."""
 
     def __init__(self) -> None:
-        self.rows: dict[str, str] = {}
+        self.rows: list[tuple[str, ...]] = []
         self.urls: list[str] = []
         self.error: type[Exception] = psycopg.ProgrammingError
         self.closed = 0
         self.fail_on = "\0"
         self.refuse: Exception | None = None
+
+    def find_latest(self, check: str, key: str) -> str | None:
+        return next((r[-1] for r in reversed(self.rows) if r[:2] == (check, key)), None)
 
     def connect(self, url: str, **settings: object) -> PostgresConnection:
         self.urls.append(url)

@@ -104,7 +104,7 @@ class TestDtoMethodChecker:
         classifier = DtoMethodChecker().classifier
         assert isinstance(classifier, JevClassifier)
         assert isinstance(classifier.cache, SqliteCache)
-        assert classifier.cache.namespace == f"ClassCriteria:{CLASS_INSTRUCTION}"
+        assert classifier.cache.namespace == "ClassCriteria"
 
 
 class TestValidatorCriteria:
@@ -154,9 +154,7 @@ class TestValidatorChecker:
         classifier = ValidatorChecker().classifier
         assert isinstance(classifier, JevClassifier)
         assert isinstance(classifier.cache, SqliteCache)
-        assert (
-            classifier.cache.namespace == f"ValidatorCriteria:{VALIDATOR_INSTRUCTION}"
-        )
+        assert classifier.cache.namespace == "ValidatorCriteria"
 
 
 class _Says(FileChecker):

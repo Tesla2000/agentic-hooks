@@ -38,7 +38,7 @@ class NameChecker(FileChecker):
                 {
                     **data["cache_config"],
                     "model_provider": NameFormProvider(),
-                    "namespace": "NameForm:3",
+                    "namespace": NameForm.__name__,
                 }
             ),
         )
@@ -61,7 +61,9 @@ class NameChecker(FileChecker):
             if known is None
         )
         forms = (
-            await self.classifier.classify(tuple(r.name for r in unknown))
+            await self.classifier.classify(
+                tuple(SourceFile(label=r.label, source=r.name) for r in unknown)
+            )
             if unknown
             else ()
         )

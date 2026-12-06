@@ -49,7 +49,7 @@ class ValidatorChecker(FileChecker):
             {
                 **data["cache_config"],
                 "model_provider": data["model_provider"],
-                "namespace": f"{ValidatorCriteria.__name__}:{VALIDATOR_INSTRUCTION}",
+                "namespace": ValidatorCriteria.__name__,
             }
         )
     )
