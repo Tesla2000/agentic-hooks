@@ -1,3 +1,5 @@
+import pytest
+
 from agentic_hooks.classifier import ClassificationFailure, SourceFile
 from agentic_hooks.classifier._jev import JevClassifier
 from agentic_hooks.classifier.cache.sqlite import SqliteCache
@@ -20,6 +22,14 @@ _GOOD = (
     " -> AccountProtocol:\n        return account\n"
 )
 _FILE = SourceFile("actions.py", _GOOD)
+_UNBRANDED = SourceFile(
+    "actions.py",
+    "class _Schedule(Action[Account]):\n"
+    "    def can_be_performed(self, account: Account) -> TypeGuard[Account]:\n"
+    "        return account.ready\n"
+    "    def perform(self, account: Account) -> Account:\n"
+    "        return account\n",
+)
 _NO_ACTION = SourceFile("plain.py", "class Resources:\n    wood: int\n")
 
 
@@ -71,8 +81,28 @@ async def test_an_incomplete_check_is_reported() -> None:
 
 
 async def test_an_unbranded_guard_is_reported() -> None:
-    message = await _checker(_verdicts(unbranded=0.9)).check((_FILE,))
+    message = await _checker(_verdicts(unbranded=0.9)).check((_UNBRANDED,))
     assert "narrow to a private brand" in message
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        _GOOD.replace("return True", "return account.ready"),
+        "_Ready = NewType('_Ready', Account)\n"
+        + _UNBRANDED.source.replace("TypeGuard[Account]", "TypeGuard[_Ready]").replace(
+            "account: Account) -> Account:", "account: _Ready) -> Account:"
+        ),
+        _UNBRANDED.source.replace("return account.ready", "return True"),
+        _UNBRANDED.source.replace(
+            "return account.ready", '"""No precondition."""\n        return True'
+        ),
+    ],
+    ids=["never-member", "new-type", "no-check", "documented-no-check"],
+)
+async def test_an_unbranded_answer_the_code_disproves_is_ignored(source: str) -> None:
+    file = SourceFile("actions.py", source)
+    assert await _checker(_verdicts(unbranded=0.9)).check((file,)) == ""
 
 
 async def test_verdicts_below_their_thresholds_pass() -> None:
@@ -101,7 +131,7 @@ async def test_each_rule_has_its_own_threshold() -> None:
         incomplete_check=ActionRule(line="incomplete", threshold=0.9),
         unbranded=ActionRule(line="unbranded", threshold=0.6),
     )
-    message = await checker.check((_FILE,))
+    message = await checker.check((_UNBRANDED,))
     assert message.endswith("_Schedule: unbranded\n")
 
 

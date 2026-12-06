@@ -121,17 +121,22 @@ class BrandedReviewChecker(BaseModel):
         )
 
     def _lines(self, report: ActionReport, verdict: ActionVerdicts) -> str:
-        reasons = (*report.problems, *self._reasons(verdict))
+        reasons = (*report.problems, *self._reasons(report, verdict))
         return "".join(
             f"  {report.label}:{report.line} {report.name}: {reason}\n"
             for reason in reasons
         )
 
-    def _reasons(self, verdict: ActionVerdicts) -> tuple[str, ...]:
+    def _reasons(
+        self, report: ActionReport, verdict: ActionVerdicts
+    ) -> tuple[str, ...]:
         rules = (
             (verdict.incomplete_check, self.incomplete_check),
             (verdict.redundant_check, self.redundant_check),
-            (verdict.unbranded, self.unbranded),
+            (
+                0.0 if report.unbranded_ruled_out else verdict.unbranded,
+                self.unbranded,
+            ),
         )
         return next(
             ((rule.line,) for score, rule in rules if score >= rule.threshold),
