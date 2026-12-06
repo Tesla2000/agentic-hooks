@@ -1,0 +1,116 @@
+"""Every cache works with every classifier, picked by the hook's own config."""
+
+import sqlite3
+from collections.abc import Callable
+from contextlib import closing
+from pathlib import Path
+from typing import NamedTuple, assert_never
+from unittest.mock import AsyncMock
+
+import pytest
+from typesafe_sdk import AsyncTypeSafeClient, NoulAnswer, SystemOneResponse, Usage
+
+from agentic_hooks import ClaudeExitCode
+from agentic_hooks.classifier._classifier_type import ClassifierType
+from agentic_hooks.classifier.cache._cache_type import CacheType
+from agentic_hooks.hooks.factory import HookFactory
+from tests import payloads
+from tests.chat_server import ChatServer
+from tests.fakes import MysqlDatabase
+
+_DTO_WITH_A_METHOD = "class Resources:\n    wood: int\n\n    def total(self) -> int:\n        return self.wood\n"
+
+
+class _Setup(NamedTuple):
+    """A config to put in the hook, and a way to see how much it was used."""
+
+    config: dict[str, object]
+    used: Callable[[], int]
+
+
+@pytest.fixture(params=list(ClassifierType), ids=lambda type_: type_.value)
+def classifier(
+    request: pytest.FixtureRequest,
+    chat_server: ChatServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> _Setup:
+    """A classifier whose service says every class is a data class."""
+    type_: ClassifierType = request.param
+    chat_server.reply({"data": True})
+    match type_:
+        case ClassifierType.JEV:
+            response = SystemOneResponse(
+                model="jev",
+                usage=Usage(),
+                answers={"data": NoulAnswer(type="noul", noul=1.0)},
+            )
+            asked = AsyncMock(return_value=response)
+            monkeypatch.setattr(AsyncTypeSafeClient, "system_one", asked)
+            return _Setup({"type": "jev"}, lambda: asked.call_count)
+        case ClassifierType.OPENAI:
+            config: dict[str, object] = {
+                "type": "openai",
+                "model": "test-model",
+                "api_key": "key",  # pragma: allowlist secret
+                "base_url": chat_server.url,
+            }
+            return _Setup(config, lambda: len(chat_server.requests))
+        case ClassifierType.LITELLM:
+            config = {
+                "type": "litellm",
+                "model": "openai/test-model",
+                "api_key": "key",  # pragma: allowlist secret
+                "base_url": chat_server.url,
+            }
+            return _Setup(config, lambda: len(chat_server.requests))
+        case _:
+            assert_never(type_)
+
+
+@pytest.fixture(params=list(CacheType), ids=lambda type_: type_.value)
+def cache(
+    request: pytest.FixtureRequest, tmp_path: Path, mysql_database: MysqlDatabase
+) -> _Setup:
+    """A cache whose storage can be counted."""
+    type_: CacheType = request.param
+    match type_:
+        case CacheType.SQLITE:
+            path = tmp_path / "cache.sqlite3"
+
+            def stored() -> int:
+                with closing(sqlite3.connect(path)) as connection:
+                    row = connection.execute("SELECT COUNT(*) FROM verdicts").fetchone()
+                return int(row[0])
+
+            return _Setup({"type": "sqlite", "connector": {"path": str(path)}}, stored)
+        case CacheType.MYSQL:
+            config: dict[str, object] = {
+                "type": "mysql",
+                "connector": {"host": "db.example"},
+            }
+            return _Setup(config, lambda: len(mysql_database.rows))
+        case _:
+            assert_never(type_)
+
+
+async def test_any_cache_and_any_classifier_work_together(
+    classifier: _Setup,
+    cache: _Setup,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    hook = HookFactory().create_hook(
+        {
+            "type": "pre_edit_dto_hook",
+            "classifier": classifier.config,
+            "cache": cache.config,
+        }
+    )
+    payload = payloads.write(tmp_path / "m.py", _DTO_WITH_A_METHOD)
+
+    assert await hook.run(payload) == ClaudeExitCode.BLOCKING_ERROR
+    assert "Resources" in capsys.readouterr().err
+    assert (classifier.used(), cache.used()) == (1, 1)
+
+    assert await hook.run(payload) == ClaudeExitCode.BLOCKING_ERROR
+    assert (classifier.used(), cache.used()) == (1, 1)
