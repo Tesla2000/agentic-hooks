@@ -18,5 +18,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Fetch git dependencies over HTTPS
+        # pre-commit builds the local hooks, which install claude-code-payloads;
+        # its submodules use git@github.com:, which needs an SSH key.
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
       - name: Run pre-commit on every file
         uses: pre-commit/action@v3.0.0

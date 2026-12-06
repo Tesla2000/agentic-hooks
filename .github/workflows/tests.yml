@@ -18,6 +18,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Fetch git dependencies over HTTPS
+        # claude-code-payloads pulls submodules over git@github.com:, which needs an SSH key.
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
       - name: Install uv
         uses: astral-sh/setup-uv@v5
 
