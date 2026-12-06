@@ -140,7 +140,7 @@ PreToolUse on edits. It checks the edited file with the DTO method check (see [C
 
 ### pre_edit_name_hook
 
-PreToolUse on edits. A method name must be verb-based; a class, field or property name must be noun-based. Jev only scores how likely each name is to read as a verb, and a name passes when the form it must have reaches `threshold` (default 0.35). Jev gets the name alone, uncached names share a request, and the answer is cached per name. `model_` names are skipped, and `is_`, `has_` and `can_` fields are accepted. Dunders, validators and property setters and deleters are skipped. Every class in the edited file is checked, so existing names can block an edit. It takes `model` and `cache` keys.
+PreToolUse on edits. A method name must be verb-based; a class, field or property name must be noun-based. Jev only scores how likely each name is to read as a verb, and a name passes when the form it must have reaches `threshold` (default 0.35). Jev gets the name alone, one request per uncached name, and the answer is cached per name. `model_` names are skipped, and `is_`, `has_` and `can_` names are accepted. Dunders, validators and property setters and deleters are skipped. Every class in the edited file is checked, so existing names can block an edit. It takes `model` and `cache` keys.
 
 ```json
 {"type": "pre_edit_name_hook", "model": "jev-1.13.0"}

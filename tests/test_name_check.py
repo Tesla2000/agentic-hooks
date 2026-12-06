@@ -113,7 +113,7 @@ async def test_a_noun_method_and_a_verb_class_are_reported(jev: AsyncMock) -> No
     assert "total: class names must be noun-based" in message
     assert "total.cost: method names must be verb-based" in message
     assert "get_level:" not in message
-    assert jev.await_count == 1
+    assert jev.await_count == 3
 
 
 async def test_answers_are_cached(jev: AsyncMock) -> None:
@@ -134,7 +134,7 @@ async def test_a_cache_failure_is_returned(jev: AsyncMock, failing: str) -> None
     [
         (TypeSafeError("no key"), "no key"),
         (_response(), "unanswered"),
-        (_response(name_0=2.0), "verb"),
+        (_response(name=2.0), "verb"),
     ],
 )
 async def test_an_unusable_answer_blocks(
@@ -157,7 +157,7 @@ async def test_a_file_without_names_is_not_asked_about(jev: AsyncMock) -> None:
 async def test_an_ambiguous_name_passes_either_way(
     monkeypatch: pytest.MonkeyPatch, verb: float, blocked: list[str]
 ) -> None:
-    asked = AsyncMock(return_value=_response(name_0=verb, name_1=verb))
+    asked = AsyncMock(return_value=_response(name=verb))
     monkeypatch.setattr(AsyncTypeSafeClient, "system_one", asked)
     checker = NameChecker(classifier=_classifier())
     message = await checker.check(_files("class A:\n    def run(self): ..."))

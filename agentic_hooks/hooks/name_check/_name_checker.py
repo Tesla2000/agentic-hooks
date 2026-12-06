@@ -36,7 +36,7 @@ class NameChecker(FileChecker):
                 {
                     **data["cache_config"],
                     "model_provider": NameFormProvider(),
-                    "namespace": "NameForm:2",
+                    "namespace": "NameForm:3",
                 }
             ),
         )
