@@ -67,3 +67,7 @@ exclude_also = [
 module = ["nltk", "nltk.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
