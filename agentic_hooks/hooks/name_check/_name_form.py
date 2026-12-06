@@ -1,19 +1,12 @@
-from enum import StrEnum, auto
-
 from pydantic import BaseModel, ConfigDict
 
-from agentic_hooks.classifier.model_provider import ModelProvider
-
-
-class Form(StrEnum):
-    noun = auto()
-    verb = auto()
+from agentic_hooks.classifier.model_provider import ModelProvider, Probability
 
 
 class NameForm(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    form: Form
+    verb: Probability
 
 
 class NameFormProvider(ModelProvider[NameForm]):

@@ -12,23 +12,14 @@ from typesafe_sdk import AsyncTypeSafeClient, Choice, ChoiceAnswer, TypeSafeErro
 
 from agentic_hooks.classifier import ClassificationFailure, SourceFile
 from agentic_hooks.classifier.cache import Cache, CacheFailure
-from agentic_hooks.hooks.name_check._name_form import Form, NameForm
+from agentic_hooks.hooks.name_check._name_form import NameForm
 
-_INSTRUCTION = "Is the Python identifier in `{key}` noun-based or verb-based?"
-_CRITERIA = {
-    Form.noun.value: (
-        "It names a thing or a value, such as level, resource_amount, "
-        "BuildingQueue or CostGetter."
-    ),
-    Form.verb.value: (
-        "It names an action or a question to answer, such as get_level, "
-        "build, ScheduleBuilding, is_ready or can_be_performed."
-    ),
-}
+_INSTRUCTION = "Could `{key}` be read as a command telling someone to do something?"
+_CRITERIA = {"verb": "Yes.", "noun": "No."}
 
 
 class JevNameClassifier(BaseModel):
-    """Asks Jev whether each name is noun-based or verb-based.
+    """Asks Jev how likely each name is to read as a verb.
 
     Uncached names share a request, ``batch_size`` at a time, and each answer
     is cached under the name alone.
@@ -42,15 +33,15 @@ class JevNameClassifier(BaseModel):
 
     async def classify(
         self, names: tuple[str, ...]
-    ) -> tuple[Form, ...] | ClassificationFailure:
-        """One form per name, in order, or the first failure."""
-        forms: dict[str, Form] = {}
+    ) -> tuple[float, ...] | ClassificationFailure:
+        """One verb probability per name, in order, or the first failure."""
+        forms: dict[str, float] = {}
         for name in dict.fromkeys(names):
             cached = await asyncio.to_thread(self.cache.get, self._file(name))
             if isinstance(cached, CacheFailure):
                 return ClassificationFailure(reason=f"cache: {cached.reason}")
             if cached is not None:
-                forms[name] = cached.form
+                forms[name] = cached.verb
         uncached = tuple(name for name in dict.fromkeys(names) if name not in forms)
         for batch in batched(uncached, self.batch_size):
             answers = await self._ask(batch)
@@ -62,7 +53,7 @@ class JevNameClassifier(BaseModel):
                 )
                 if isinstance(stored, CacheFailure):
                     return ClassificationFailure(reason=f"cache: {stored.reason}")
-                forms[name] = answer.form
+                forms[name] = answer.verb
         return tuple(forms[name] for name in names)
 
     async def _ask(
@@ -84,7 +75,7 @@ class JevNameClassifier(BaseModel):
             answers = tuple(response.answers.get(key) for key in keys)
             return (
                 tuple(
-                    NameForm.model_validate({"form": answer.choice})
+                    NameForm.model_validate({"verb": answer.probabilities.get("verb")})
                     for answer in answers
                     if isinstance(answer, ChoiceAnswer)
                 )

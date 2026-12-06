@@ -53,13 +53,13 @@ def _files(source: str = _SOURCE) -> tuple[SourceFile, ...]:
     return (SourceFile(label="a.py", source=source),)
 
 
-def _response(**forms: str) -> SystemOneResponse:
+def _response(**verbs: float) -> SystemOneResponse:
     return SystemOneResponse(
         model="jev",
         usage=Usage(),
         answers={
-            key: ChoiceAnswer(choice=form, confidence=1, probabilities={form: 1})
-            for key, form in forms.items()
+            key: ChoiceAnswer(choice="verb", confidence=1, probabilities={"verb": verb})
+            for key, verb in verbs.items()
         },
     )
 
@@ -71,7 +71,7 @@ def jev(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     async def answer(*args: object, **request: dict[str, str]) -> SystemOneResponse:
         return _response(
             **{
-                key: "verb" if name in _VERBS else "noun"
+                key: 1.0 if name in _VERBS else 0.0
                 for key, name in request["state"].items()
             }
         )
@@ -118,8 +118,8 @@ async def test_a_noun_method_and_a_verb_class_are_reported(jev: AsyncMock) -> No
 
 async def test_answers_are_cached(jev: AsyncMock) -> None:
     classifier = _classifier()
-    assert await classifier.classify(("a", "a")) == ("noun", "noun")
-    assert await classifier.classify(("a",)) == ("noun",)
+    assert await classifier.classify(("a", "a")) == (0.0, 0.0)
+    assert await classifier.classify(("a",)) == (0.0,)
     assert jev.await_count == 1
 
 
@@ -134,7 +134,7 @@ async def test_a_cache_failure_is_returned(jev: AsyncMock, failing: str) -> None
     [
         (TypeSafeError("no key"), "no key"),
         (_response(), "unanswered"),
-        (_response(name_0="adjective"), "form"),
+        (_response(name_0=2.0), "verb"),
     ],
 )
 async def test_an_unusable_answer_blocks(
@@ -149,6 +149,19 @@ async def test_an_unusable_answer_blocks(
 async def test_a_file_without_names_is_not_asked_about(jev: AsyncMock) -> None:
     assert await NameChecker().check(_files("x = 1")) == ""
     assert jev.await_count == 0
+
+
+@pytest.mark.parametrize(
+    ("verb", "blocked"), [(0.2, ["run"]), (0.41, []), (0.8, ["A"])]
+)
+async def test_an_ambiguous_name_passes_either_way(
+    monkeypatch: pytest.MonkeyPatch, verb: float, blocked: list[str]
+) -> None:
+    asked = AsyncMock(return_value=_response(name_0=verb, name_1=verb))
+    monkeypatch.setattr(AsyncTypeSafeClient, "system_one", asked)
+    checker = NameChecker(classifier=_classifier())
+    message = await checker.check(_files("class A:\n    def run(self): ..."))
+    assert [n for n in ("A", "run") if f"{n}: " in message] == blocked
 
 
 @pytest.fixture

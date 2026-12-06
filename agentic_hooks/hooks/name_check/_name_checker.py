@@ -5,13 +5,13 @@ from pydantic import Field, InstanceOf
 from agentic_hooks.classifier import ClassificationFailure, SourceFile
 from agentic_hooks.classifier.cache._default_cache_type import DefaultCacheType
 from agentic_hooks.classifier.cache.factory import CacheFactory
+from agentic_hooks.classifier.model_provider import Probability
 from agentic_hooks.hooks.dto_method_check import FileChecker
 from agentic_hooks.hooks.name_check._jev_name_classifier import (
     JevNameClassifier,
 )
 from agentic_hooks.hooks.name_check._name_finder import NameFinder
 from agentic_hooks.hooks.name_check._name_form import (
-    Form,
     NameForm,
     NameFormProvider,
 )
@@ -19,7 +19,11 @@ from agentic_hooks.hooks.name_check._name_kind import NameKind
 
 
 class NameChecker(FileChecker):
-    """Blocks method names that are not verbs and other names that are not nouns."""
+    """Blocks method names that are not verbs and other names that are not nouns.
+
+    A name passes when the probability of the form it must have reaches
+    ``threshold``, so a word that reads both ways passes either way.
+    """
 
     cache_config: Mapping[str, object] = Field(
         default_factory=lambda: {"type": DefaultCacheType().cache_type.value}
@@ -32,11 +36,12 @@ class NameChecker(FileChecker):
                 {
                     **data["cache_config"],
                     "model_provider": NameFormProvider(),
-                    "namespace": "NameForm:1",
+                    "namespace": "NameForm:2",
                 }
             ),
         )
     )
+    threshold: Probability = 0.35
     name_finder: NameFinder = Field(default_factory=NameFinder)
 
     async def check(self, files: tuple[SourceFile, ...]) -> str:
@@ -53,11 +58,9 @@ class NameChecker(FileChecker):
             )
         lines = "".join(
             f"  {report.label}:{report.line} {report.qualified_name}: "
-            f"{report.kind} names must be {expected}-based\n"
-            for report, form in zip(reports, forms, strict=True)
-            if form
-            is not (
-                expected := Form.verb if report.kind is NameKind.method else Form.noun
-            )
+            f"{report.kind} names must be "
+            f"{'verb' if report.kind is NameKind.method else 'noun'}-based\n"
+            for report, verb in zip(reports, forms, strict=True)
+            if (verb if report.kind is NameKind.method else 1 - verb) < self.threshold
         )
         return f"Blocked: these names break the naming rule:\n{lines}" if lines else ""
