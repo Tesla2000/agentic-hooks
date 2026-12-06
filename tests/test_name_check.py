@@ -1,7 +1,9 @@
 import subprocess
 from pathlib import Path
-from unittest.mock import AsyncMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
+import nltk
 import pytest
 from typesafe_sdk import (
     AsyncTypeSafeClient,
@@ -14,13 +16,14 @@ from typesafe_sdk import (
 from agentic_hooks.classifier import SourceFile
 from agentic_hooks.classifier.cache import CacheFailure
 from agentic_hooks.claude_exit_code import ClaudeExitCode
-from agentic_hooks.hooks.name_check import NameChecker
+from agentic_hooks.hooks.name_check import NameChecker, _word_dictionary
 from agentic_hooks.hooks.name_check._jev_name_classifier import (
     JevNameClassifier,
 )
 from agentic_hooks.hooks.name_check._name_finder import NameFinder
 from agentic_hooks.hooks.name_check._name_form import NameForm, NameFormProvider
 from agentic_hooks.hooks.name_check._name_kind import NameKind
+from agentic_hooks.hooks.name_check._word_dictionary import WordDictionary
 from agentic_hooks.hooks.pre_edit_names import PreEditNameHook
 from agentic_hooks.hooks.stop_names import StopNameHook
 from tests.fakes import MemoryCache
@@ -62,6 +65,70 @@ def _response(**verbs: float) -> SystemOneResponse:
             for key, verb in verbs.items()
         },
     )
+
+
+@pytest.fixture(autouse=True)
+def without_dictionary(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leaves every name to Jev, and keeps the tests from downloading WordNet."""
+    monkeypatch.setattr(nltk, "download", lambda *args, **kwargs: False)
+    monkeypatch.setattr(nltk.data, "find", Mock(side_effect=LookupError))
+
+
+@pytest.fixture
+def dictionary(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A WordNet that knows a few words."""
+    bases = {
+        "v": {"schedule": "schedule", "remaining": "remain"},
+        "n": {"schedule": "schedule", "items": "item"},
+    }
+    monkeypatch.setattr(nltk.data, "find", Mock())
+    monkeypatch.setattr(
+        _word_dictionary,
+        "wordnet",
+        SimpleNamespace(morphy=lambda word, pos: bases[pos].get(word)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "verb", "expected"),
+    [
+        ("schedule", True, True),
+        ("schedule", False, True),
+        ("items", True, False),
+        ("items", False, True),
+        ("remaining", True, False),
+        ("qwx", True, None),
+        ("get_level", True, None),
+        ("BuildingQueue", False, None),
+    ],
+)
+def test_the_dictionary_answers_for_single_words(
+    dictionary: None, name: str, verb: bool, expected: bool | None
+) -> None:
+    assert WordDictionary().accepts(name, verb=verb) is expected
+
+
+def test_a_missing_dictionary_is_downloaded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    downloaded = Mock(return_value=True)
+    monkeypatch.setattr(nltk, "download", downloaded)
+    monkeypatch.setattr(
+        _word_dictionary,
+        "wordnet",
+        SimpleNamespace(morphy=lambda word, pos: word),
+    )
+    assert WordDictionary().accepts("run", verb=True)
+    assert downloaded.called
+
+
+async def test_a_known_word_is_not_sent_to_jev(
+    dictionary: None, jev: AsyncMock
+) -> None:
+    source = "class schedule:\n    def items(self): ..."
+    message = await NameChecker().check(_files(source))
+    assert "schedule.items: method names must be verb-based" in message
+    assert jev.await_count == 0
 
 
 @pytest.fixture

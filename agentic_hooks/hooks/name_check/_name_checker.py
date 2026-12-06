@@ -16,12 +16,14 @@ from agentic_hooks.hooks.name_check._name_form import (
     NameFormProvider,
 )
 from agentic_hooks.hooks.name_check._name_kind import NameKind
+from agentic_hooks.hooks.name_check._word_dictionary import WordDictionary
 
 
 class NameChecker(FileChecker):
     """Blocks method names that are not verbs and other names that are not nouns.
 
-    A name passes when the probability of the form it must have reaches
+    Single words are looked up in a dictionary. For the rest, a name passes
+    when the probability of the form it must have reaches
     ``threshold``, so a word that reads both ways passes either way.
     """
 
@@ -43,24 +45,40 @@ class NameChecker(FileChecker):
     )
     threshold: Probability = 0.35
     name_finder: NameFinder = Field(default_factory=NameFinder)
+    dictionary: WordDictionary = Field(default_factory=WordDictionary)
 
     async def check(self, files: tuple[SourceFile, ...]) -> str:
         reports = tuple(
             report for file in files for report in self.name_finder.reports(file)
         )
-        if not reports:
-            return ""
-        forms = await self.classifier.classify(tuple(r.name for r in reports))
+        looked_up = tuple(
+            self.dictionary.accepts(r.name, verb=r.kind is NameKind.method)
+            for r in reports
+        )
+        unknown = tuple(
+            report
+            for report, known in zip(reports, looked_up, strict=True)
+            if known is None
+        )
+        forms = (
+            await self.classifier.classify(tuple(r.name for r in unknown))
+            if unknown
+            else ()
+        )
         if isinstance(forms, ClassificationFailure):
             return (
                 "Blocked: could not get usable answers from Jev on the name "
                 f"check ({forms.reason}). This check fails closed.\n"
             )
+        scores = iter(
+            (verb if report.kind is NameKind.method else 1 - verb) >= self.threshold
+            for report, verb in zip(unknown, forms, strict=True)
+        )
         lines = "".join(
             f"  {report.label}:{report.line} {report.qualified_name}: "
             f"{report.kind} names must be "
             f"{'verb' if report.kind is NameKind.method else 'noun'}-based\n"
-            for report, verb in zip(reports, forms, strict=True)
-            if (verb if report.kind is NameKind.method else 1 - verb) < self.threshold
+            for report, known in zip(reports, looked_up, strict=True)
+            if not (next(scores) if known is None else known)
         )
         return f"Blocked: these names break the naming rule:\n{lines}" if lines else ""

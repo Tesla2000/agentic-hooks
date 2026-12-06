@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "claude-code-payloads",
+    "nltk>=3.10.4",
     "pydantic>=2",
     "pydantic-settings>=2",
 ]
@@ -61,3 +62,8 @@ exclude_also = [
     "\\)( -> .+)?: \\.\\.\\.$",
     "assert_never\\(",
 ]
+
+[[tool.mypy.overrides]]
+module = ["nltk", "nltk.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
