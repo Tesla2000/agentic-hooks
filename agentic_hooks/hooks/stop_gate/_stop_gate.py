@@ -34,7 +34,7 @@ class StopGate(Hook):
     project: Path = Field(default_factory=_default_project)
     state_dir: Path = Field(default_factory=_default_state_dir)
     runner: CommandRunner = Field(default_factory=CommandRunner)
-    max_failures: int = 5
+    max_failures: int = 2
     output_tail_lines: int = 80
     alarm_script: Path = Path(__file__).resolve().parents[1] / "notifier.py"
     alarm_timeout: float = 10

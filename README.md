@@ -81,7 +81,7 @@ Every hook is configured by a JSON object whose `type` names the hook. The table
 | [`stop_branded_actions_hook`](#stop_branded_actions_hook) | Stop | Reviews the branded type guard pattern of changed action classes |
 | [`parallel_runner_hook`](#parallel_runner_hook) | any | Runs child hooks at the same time |
 
-Gates. `precommit_gate`, `stop_pytest_hook`, `unit_test_gate`, `stop_dto_hook`, `stop_name_hook` and `stop_branded_actions_hook` are Stop gates. While a gate fails it blocks the stop (exit code 2) and feeds the failure back, with a note to ask the user through `AskUserQuestion` if Claude cannot fix it. After 5 failures in a row (`max_failures`) the gate lets the stop happen, with a message that the issues were not fixed, so a session cannot loop forever. Each gate keeps its failure count in the system temp directory.
+Gates. `precommit_gate`, `stop_pytest_hook`, `unit_test_gate`, `stop_dto_hook`, `stop_name_hook` and `stop_branded_actions_hook` are Stop gates. While a gate fails it blocks the stop (exit code 2) and feeds the failure back, with a note to ask the user through `AskUserQuestion` if Claude cannot fix it. After 2 failures in a row (`max_failures`) the gate lets the stop happen, with a message that the issues were not fixed, so a session cannot loop forever. Each gate keeps its failure count in the system temp directory.
 
 Edit checks. The edit hooks read the file as it will be after the edit. They skip anything that is not a `.py` file (`suffixes`) and anything under `tests/` (`exclusions`).
 
