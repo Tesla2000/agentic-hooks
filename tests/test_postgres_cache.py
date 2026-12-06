@@ -97,3 +97,34 @@ def test_losing_the_race_to_create_the_table_is_not_a_failure(
 ) -> None:
     database.fail_on, database.error = "CREATE", psycopg.errors.UniqueViolation
     assert _cache().put(_FILE, _Value(text="v")) is None
+
+
+def test_many_values_share_one_connection(database: PostgresDatabase) -> None:
+    cache = _cache()
+    other = SourceFile(label="b.py", source="y = 2\n")
+    values = (_Value(text="a"), _Value(text="b"))
+    assert cache.put_many((_FILE, other), values) is None
+    assert cache.get_many((_FILE, other)) == values
+    assert len(database.urls) == 2
+
+
+@pytest.mark.parametrize("statement", ["SELECT", "INSERT"])
+def test_a_failing_bulk_statement_is_a_failure(
+    database: PostgresDatabase, statement: str
+) -> None:
+    database.fail_on = statement
+    cache = _cache()
+    results = (
+        cache.get_many((_FILE,)),
+        cache.put_many((_FILE,), (_Value(text="v"),)),
+    )
+    assert CacheFailure(reason="PostgreSQL ProgrammingError") in results
+
+
+def test_bulk_access_to_an_unreachable_server_is_a_failure(
+    database: PostgresDatabase,
+) -> None:
+    database.refuse = OSError("down")
+    expected = CacheFailure(reason="PostgreSQL OSError")
+    assert _cache().get_many((_FILE,)) == expected
+    assert _cache().put_many((_FILE,), (_Value(text="v"),)) == expected

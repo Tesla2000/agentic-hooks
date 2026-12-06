@@ -170,7 +170,7 @@ class PostgresCursor:
         text = sql.decode() if isinstance(sql, bytes) else sql
         if self._database.fail_on in text:
             raise self._database.error("bad sql")
-        if text.startswith("SELECT"):
+        if text.startswith("SELECT") and "ANY" not in text:
             value = self._database.rows.get(params[0])
             self._row = None if value is None else (value,)
         if text.startswith("INSERT"):
@@ -178,6 +178,13 @@ class PostgresCursor:
 
     def fetchone(self) -> tuple[str] | None:
         return self._row
+
+    def fetchall(self) -> list[tuple[str, str]]:
+        return list(self._database.rows.items())
+
+    def executemany(self, sql: str, params: list[tuple[str, str]]) -> None:
+        for item in params:
+            self.execute(sql, item)
 
 
 class PostgresConnection:

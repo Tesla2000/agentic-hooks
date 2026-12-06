@@ -1,9 +1,11 @@
 import asyncio
+from collections.abc import Mapping
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     InstanceOf,
+    PositiveInt,
     ValidationError,
 )
 from typesafe_sdk import AsyncTypeSafeClient, Choice, ChoiceAnswer, TypeSafeError
@@ -27,33 +29,68 @@ class JevNameClassifier(BaseModel):
 
     cache: InstanceOf[Cache[NameForm]]
     model: str = "jev-1.13.0"
+    max_concurrency: PositiveInt = 16
 
     async def classify(
         self, names: tuple[str, ...]
     ) -> tuple[float, ...] | ClassificationFailure:
         """One verb probability per name, in order, or the first failure."""
-        forms: dict[str, float] = {}
-        for name in dict.fromkeys(names):
-            cached = await asyncio.to_thread(self.cache.get, self._file(name))
-            if isinstance(cached, CacheFailure):
-                return ClassificationFailure(reason=f"cache: {cached.reason}")
-            if cached is not None:
-                forms[name] = cached.verb
-        for name in dict.fromkeys(names):
-            if name in forms:
-                continue
-            answer = await self._ask(name)
-            if isinstance(answer, ClassificationFailure):
-                return answer
-            stored = await asyncio.to_thread(self.cache.put, self._file(name), answer)
-            if isinstance(stored, CacheFailure):
-                return ClassificationFailure(reason=f"cache: {stored.reason}")
-            forms[name] = answer.verb
-        return tuple(forms[name] for name in names)
+        unique = tuple(dict.fromkeys(names))
+        cached = await asyncio.to_thread(
+            self.cache.get_many, tuple(map(self._file, unique))
+        )
+        if isinstance(cached, CacheFailure):
+            return ClassificationFailure(reason=f"cache: {cached.reason}")
+        forms = {
+            name: form
+            for name, form in zip(unique, cached, strict=True)
+            if form is not None
+        }
+        uncached = tuple(name for name in unique if name not in forms)
+        if uncached:
+            answers = await self._ask_all(uncached)
+            if isinstance(answers, ClassificationFailure):
+                return answers
+            forms.update(answers)
+        return tuple(forms[name].verb for name in names)
 
-    async def _ask(self, name: str) -> NameForm | ClassificationFailure:
+    async def _ask_all(
+        self, names: tuple[str, ...]
+    ) -> Mapping[str, NameForm] | ClassificationFailure:
+        """Asks in parallel and caches every answer, even if another fails."""
+        slots = asyncio.Semaphore(self.max_concurrency)
         try:
             async with AsyncTypeSafeClient(model=self.model) as client:
+                results = await asyncio.gather(
+                    *(self._ask(client, slots, name) for name in names)
+                )
+        except TypeSafeError as exc:
+            return ClassificationFailure(reason=str(exc))
+        answered = {
+            name: result
+            for name, result in zip(names, results, strict=True)
+            if isinstance(result, NameForm)
+        }
+        stored = await asyncio.to_thread(
+            self.cache.put_many,
+            tuple(map(self._file, answered)),
+            tuple(answered.values()),
+        )
+        if isinstance(stored, CacheFailure):
+            return ClassificationFailure(reason=f"cache: {stored.reason}")
+        return next(
+            (r for r in results if isinstance(r, ClassificationFailure)),
+            answered,
+        )
+
+    async def _ask(
+        self,
+        client: AsyncTypeSafeClient,
+        slots: asyncio.Semaphore,
+        name: str,
+    ) -> NameForm | ClassificationFailure:
+        try:
+            async with slots:
                 response = await client.system_one(
                     state={"name": name},
                     questions={

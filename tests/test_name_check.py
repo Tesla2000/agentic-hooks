@@ -188,3 +188,10 @@ async def test_the_hooks_follow_the_check(
 
 def test_the_stop_gate_names_itself() -> None:
     assert (StopNameHook.gate_name(), StopNameHook.title()) == ("names", "Name check")
+
+
+async def test_a_client_that_cannot_start_blocks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TYPESAFE_API_KEY")
+    assert "TYPESAFE" in str(await _classifier().classify(("a",)))
