@@ -169,7 +169,7 @@ class PostgresCursor:
     def execute(self, sql: str | bytes, params: tuple[str, ...] = ()) -> None:
         text = sql.decode() if isinstance(sql, bytes) else sql
         if self._database.fail_on in text:
-            raise psycopg.ProgrammingError("bad sql")
+            raise self._database.error("bad sql")
         if text.startswith("SELECT"):
             value = self._database.rows.get(params[0])
             self._row = None if value is None else (value,)
@@ -197,6 +197,7 @@ class PostgresDatabase:
     def __init__(self) -> None:
         self.rows: dict[str, str] = {}
         self.urls: list[str] = []
+        self.error: type[Exception] = psycopg.ProgrammingError
         self.closed = 0
         self.fail_on = "\0"
         self.refuse: Exception | None = None

@@ -90,3 +90,10 @@ def test_the_default_follows_the_url(
     if url is not None:
         monkeypatch.setenv("POSTGRES_URL", url)
     assert DefaultCacheType().cache_type is expected
+
+
+def test_losing_the_race_to_create_the_table_is_not_a_failure(
+    database: PostgresDatabase,
+) -> None:
+    database.fail_on, database.error = "CREATE", psycopg.errors.UniqueViolation
+    assert _cache().put(_FILE, _Value(text="v")) is None

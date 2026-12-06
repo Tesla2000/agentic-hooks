@@ -1,7 +1,7 @@
 import asyncio
 from abc import ABC, abstractmethod
 
-from pydantic import BaseModel, ConfigDict, InstanceOf
+from pydantic import BaseModel, ConfigDict, InstanceOf, PositiveInt
 
 from agentic_hooks.classifier._classification_failure import ClassificationFailure
 from agentic_hooks.classifier._source_file import SourceFile
@@ -21,11 +21,12 @@ class Classifier[Verdicts: BaseModel](BaseModel, ABC):
 
     model_provider: InstanceOf[ModelProvider[Verdicts]]
     cache: InstanceOf[Cache[Verdicts]]
+    max_concurrency: PositiveInt = 8
 
     async def classify(
         self, file: SourceFile, instruction: str
     ) -> Verdicts | ClassificationFailure:
-        cached = self.cache.get(file)
+        cached = await asyncio.to_thread(self.cache.get, file)
         if isinstance(cached, CacheFailure):
             return ClassificationFailure(reason=f"cache: {cached.reason}")
         if cached is not None:
@@ -33,7 +34,7 @@ class Classifier[Verdicts: BaseModel](BaseModel, ABC):
         verdict = await self._ask(file, instruction)
         if isinstance(verdict, ClassificationFailure):
             return verdict
-        stored = self.cache.put(file, verdict)
+        stored = await asyncio.to_thread(self.cache.put, file, verdict)
         if isinstance(stored, CacheFailure):
             return ClassificationFailure(reason=f"cache: {stored.reason}")
         return verdict
@@ -41,10 +42,17 @@ class Classifier[Verdicts: BaseModel](BaseModel, ABC):
     async def classify_all(
         self, files: tuple[SourceFile, ...], instruction: str
     ) -> tuple[Verdicts, ...] | ClassificationFailure:
-        """One verdict per file, in order, or the first failure."""
-        results = await asyncio.gather(
-            *(self.classify(file, instruction) for file in files)
-        )
+        """One verdict per file, in order, or the first failure.
+
+        At most ``max_concurrency`` files are asked about at once.
+        """
+        slots = asyncio.Semaphore(self.max_concurrency)
+
+        async def limited(file: SourceFile) -> Verdicts | ClassificationFailure:
+            async with slots:
+                return await self.classify(file, instruction)
+
+        results = await asyncio.gather(*(limited(file) for file in files))
         verdicts: list[Verdicts] = []
         for result in results:
             if isinstance(result, ClassificationFailure):

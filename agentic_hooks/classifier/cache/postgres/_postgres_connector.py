@@ -34,6 +34,8 @@ class PostgresConnector(BaseSettings):
         try:
             with connection.cursor() as cursor:
                 cursor.execute(self.schema_sql.encode())
+        except (psycopg.errors.UniqueViolation, psycopg.errors.DuplicateTable):
+            return connection  # another connection created the table first
         except psycopg.Error as exc:
             connection.close()
             return exc
