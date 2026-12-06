@@ -72,7 +72,7 @@ Every hook is configured by a JSON object whose `type` names the hook. The table
 | [`context_hook`](#context_hook) | UserPromptSubmit | Maps host paths in the prompt to container paths |
 | [`public_class_hook`](#public_class_hook) | PreToolUse, edits | Blocks a module with more public classes than allowed |
 | [`pre_edit_dto_hook`](#pre_edit_dto_hook) | PreToolUse, edits | Blocks a DTO with methods, or a validator that should be type hints |
-| [`pre_edit_name_hook`](#pre_edit_name_hook) | PreToolUse, edits | Blocks method names that are not verb-based and attribute names that are not nouns |
+| [`pre_edit_name_hook`](#pre_edit_name_hook) | PreToolUse, edits | Blocks method names that are not verb-based, and class, field and property names that are not nouns |
 | [`stop_name_hook`](#stop_name_hook) | Stop | The name check on every changed Python file |
 | [`precommit_gate`](#precommit_gate) | Stop | Runs pre-commit on the changed files |
 | [`stop_pytest_hook`](#stop_pytest_hook) | Stop | Runs the pytest suite |
@@ -140,7 +140,7 @@ PreToolUse on edits. It checks the edited file with the DTO method check (see [C
 
 ### pre_edit_name_hook
 
-PreToolUse on edits. A method name must be verb-based and follow the verb pattern of the other methods in its class; a field or property name must be noun-based. The classifier gets names only, never class source, with one call per uncached name. Dunders, validators and property setters and deleters are skipped. Every class in the edited file is checked, so existing names can block an edit. It takes `classifier` and `cache` keys.
+PreToolUse on edits. A method name must be verb-based; a class, field or property name must be noun-based. The classifier gets names only, never class source, with one call per uncached name. Dunders, validators and property setters and deleters are skipped. Every class in the edited file is checked, so existing names can block an edit. It takes `classifier` and `cache` keys.
 
 ```json
 {"type": "pre_edit_name_hook", "classifier": {"type": "jev"}}

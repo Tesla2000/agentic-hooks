@@ -36,11 +36,7 @@ class Village:
 
 
 def _verdict(not_verb: float) -> object:
-    return (
-        MethodNameCriteria()
-        .get_model()
-        .model_validate({"not_verb": not_verb, "breaks_pattern": 0.0})
-    )
+    return MethodNameCriteria().get_model().model_validate({"not_verb": not_verb})
 
 
 def _checker(classifier: FakeClassifier) -> NameKindChecker:
@@ -56,18 +52,20 @@ def _files(source: str = _SOURCE) -> tuple[SourceFile, ...]:
     return (SourceFile(label="a.py", source=source),)
 
 
-def test_names_are_split_by_kind_with_their_siblings() -> None:
+def test_names_are_split_by_kind() -> None:
     reports = NameFinder().reports(_files()[0])
     assert {(r.kind, r.name) for r in reports} == {
+        (NameKind.class_, "Village"),
         (NameKind.attribute, "level"),
         (NameKind.attribute, "name"),
         (NameKind.method, "total"),
         (NameKind.method, "get_level"),
     }
     total = next(r for r in reports if r.name == "total")
-    assert total.source == (
-        "class Village; method name `total`; other method names in the class: get_level"
-    )
+    assert total.source == "class Village; method name `total`"
+    village = next(r for r in reports if r.kind is NameKind.class_)
+    assert village.source == "class name `Village`"
+    assert village.qualified_name == "Village"
 
 
 def test_unparsable_source_has_no_names() -> None:

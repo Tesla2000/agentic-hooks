@@ -11,13 +11,16 @@ class NameReport(BaseModel):
     class_name: str
     kind: NameKind
     name: str
-    siblings: tuple[str, ...]
 
     @property
     def source(self) -> str:
         """What the classifier sees: names only, never the class source."""
-        return (
-            f"class {self.class_name}; {self.kind} name `{self.name}`; "
-            f"other {self.kind} names in the class: "
-            f"{', '.join(self.siblings) or 'none'}"
-        )
+        if self.kind is NameKind.class_:
+            return f"class name `{self.name}`"
+        return f"class {self.class_name}; {self.kind} name `{self.name}`"
+
+    @property
+    def qualified_name(self) -> str:
+        if self.kind is NameKind.class_:
+            return self.class_name
+        return f"{self.class_name}.{self.name}"

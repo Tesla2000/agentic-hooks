@@ -9,13 +9,14 @@ from agentic_hooks.hooks.dto_method_check import FileChecker
 from agentic_hooks.hooks.name_check._attribute_name_criteria import (
     AttributeNameCriteria,
 )
+from agentic_hooks.hooks.name_check._class_name_criteria import ClassNameCriteria
 from agentic_hooks.hooks.name_check._method_name_criteria import MethodNameCriteria
 from agentic_hooks.hooks.name_check._name_kind import NameKind
 from agentic_hooks.hooks.name_check._name_kind_checker import NameKindChecker
 
 
 class NameCheckSuite(FileChecker):
-    """Checks that method names are verb-based and attribute names noun-based."""
+    """Checks that method names are verb-based and other names noun-based."""
 
     cache_config: Mapping[str, object] = Field(
         default_factory=lambda: {"type": DefaultCacheType().cache_type.value}
@@ -24,10 +25,20 @@ class NameCheckSuite(FileChecker):
     checkers: tuple[FileChecker, ...] = Field(
         default_factory=lambda data: (
             NameKindChecker(
+                kind=NameKind.class_,
+                instruction=(
+                    "Below is the name of a Python class. Is the name wrong in "
+                    "this way?"
+                ),
+                model_provider=ClassNameCriteria(),
+                cache_config=data["cache_config"],
+                classifier_config=data["classifier_config"],
+            ),
+            NameKindChecker(
                 kind=NameKind.method,
                 instruction=(
-                    "Below are a method name of a Python class and the other "
-                    "method names in it. Is the method name wrong in this way?"
+                    "Below is a method name of a Python class. Is the name wrong "
+                    "in this way?"
                 ),
                 model_provider=MethodNameCriteria(),
                 cache_config=data["cache_config"],

@@ -84,7 +84,7 @@ class NameKindChecker(FileChecker):
         if isinstance(verdicts, ClassificationFailure):
             return self._failure(verdicts)
         lines = "".join(
-            f"  {report.label}:{report.line} {report.class_name}.{report.name}: "
+            f"  {report.label}:{report.line} {report.qualified_name}: "
             f"{', '.join(broken)}\n"
             for report, verdict in zip(reports, verdicts, strict=True)
             if (

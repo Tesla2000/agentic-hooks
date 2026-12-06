@@ -9,7 +9,7 @@ from agentic_hooks.hooks.name_check._name_report import NameReport
 
 
 class NameFinder(BaseModel):
-    """Collects the field, property and method names of every class.
+    """Collects the name of every class and of its fields, properties and methods.
 
     Fields and properties are attributes; other functions are methods. Dunders,
     validators and property setters and deleters are skipped because their
@@ -53,22 +53,24 @@ class NameFinder(BaseModel):
             name = self._name(child)
             if kind is not None and name:
                 found.setdefault((kind, name), child.lineno)
-        return tuple(
+        return (
             NameReport(
                 label=label,
-                line=line,
+                line=node.lineno,
                 class_name=node.name,
-                kind=kind,
-                name=name,
-                siblings=tuple(
-                    sorted(
-                        other
-                        for other_kind, other in found
-                        if other_kind is kind and other != name
-                    )
-                ),
-            )
-            for (kind, name), line in found.items()
+                kind=NameKind.class_,
+                name=node.name.lstrip("_"),
+            ),
+            *(
+                NameReport(
+                    label=label,
+                    line=line,
+                    class_name=node.name,
+                    kind=kind,
+                    name=name,
+                )
+                for (kind, name), line in found.items()
+            ),
         )
 
     def _kind(self, child: ast.stmt) -> NameKind | None:
