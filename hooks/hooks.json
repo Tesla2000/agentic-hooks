@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_NOTIFICATION:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/notifier.json\")}\""
+            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe --extra postgres python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_NOTIFICATION:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/notifier.json\")}\""
           }
         ]
       }
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_PRE_TOOL_USE_ASK_USER_QUESTION:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/notifier.json\")}\""
+            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe --extra postgres python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_PRE_TOOL_USE_ASK_USER_QUESTION:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/notifier.json\")}\""
           }
         ]
       },
@@ -25,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_PRE_TOOL_USE_EDIT:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/pre_tool_use_edit.json\")}\"",
+            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe --extra postgres python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_PRE_TOOL_USE_EDIT:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/pre_tool_use_edit.json\")}\"",
             "timeout": 180
           }
         ]
@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_POST_TOOL_USE_EXIT_PLAN_MODE:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/notifier.json\")}\""
+            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe --extra postgres python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_POST_TOOL_USE_EXIT_PLAN_MODE:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/notifier.json\")}\""
           }
         ]
       }
@@ -47,7 +47,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_USER_PROMPT_SUBMIT:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/user_prompt_submit.json\")}\""
+            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe --extra postgres python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_USER_PROMPT_SUBMIT:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/user_prompt_submit.json\")}\""
           }
         ]
       }
@@ -57,7 +57,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_STOP:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/stop.json\")}\"",
+            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" --extra typesafe --extra postgres python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_STOP:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/stop.json\")}\"",
             "timeout": 1800
           }
         ]

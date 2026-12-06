@@ -2,11 +2,12 @@ import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
+import psycopg
 import pymysql
 import pytest
 
 from tests.chat_server import ChatServer
-from tests.fakes import MysqlDatabase
+from tests.fakes import MysqlDatabase, PostgresDatabase
 
 
 @pytest.fixture(autouse=True)
@@ -21,6 +22,7 @@ def isolated_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pat
     monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
     return tmp_path
 
 
@@ -37,4 +39,12 @@ def mysql_database(monkeypatch: pytest.MonkeyPatch) -> MysqlDatabase:
     """A table that stands in for any MySQL server a cache connects to."""
     database = MysqlDatabase()
     monkeypatch.setattr(pymysql, "connect", database.connect)
+    return database
+
+
+@pytest.fixture
+def postgres_database(monkeypatch: pytest.MonkeyPatch) -> PostgresDatabase:
+    """A table that stands in for any PostgreSQL server a cache connects to."""
+    database = PostgresDatabase()
+    monkeypatch.setattr(psycopg, "connect", database.connect)
     return database

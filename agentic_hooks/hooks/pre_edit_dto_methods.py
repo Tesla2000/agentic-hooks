@@ -9,12 +9,15 @@ from pathlib import Path
 from pydantic import Field
 
 from agentic_hooks.classifier import SourceFile
+from agentic_hooks.classifier.cache._default_cache_type import DefaultCacheType
 from agentic_hooks.hooks._edit_hook import EditHook
 from agentic_hooks.hooks.dto_method_check import CheckSuite, FileChecker
 
 
 class PreEditDtoHook(EditHook):
-    cache: Mapping[str, object] = {"type": "sqlite"}
+    cache: Mapping[str, object] = Field(
+        default_factory=lambda: {"type": DefaultCacheType().cache_type.value}
+    )
     classifier: Mapping[str, object] = {"type": "jev"}
     checker: FileChecker = Field(
         default_factory=lambda data: CheckSuite(

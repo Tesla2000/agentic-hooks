@@ -1,0 +1,92 @@
+import psycopg
+import pytest
+from pydantic import BaseModel
+
+from agentic_hooks.classifier import SourceFile
+from agentic_hooks.classifier.cache import CacheFailure
+from agentic_hooks.classifier.cache._cache_type import CacheType
+from agentic_hooks.classifier.cache._default_cache_type import DefaultCacheType
+from agentic_hooks.classifier.cache.factory import CacheFactory
+from agentic_hooks.classifier.cache.postgres import PostgresCache
+from agentic_hooks.classifier.model_provider import ModelProvider
+from tests.fakes import PostgresDatabase
+
+_FILE = SourceFile(label="a.py", source="x = 1\n")
+_URL = "postgresql://db.invalid/verdicts"
+
+
+class _Value(BaseModel):
+    text: str
+
+
+class _Provider(ModelProvider[_Value]):
+    def get_model(self) -> type[_Value]:
+        return _Value
+
+
+@pytest.fixture
+def database(
+    postgres_database: PostgresDatabase, monkeypatch: pytest.MonkeyPatch
+) -> PostgresDatabase:
+    monkeypatch.setenv("POSTGRES_URL", _URL)
+    return postgres_database
+
+
+def _cache() -> PostgresCache:
+    return PostgresCache(model_provider=_Provider(), namespace="q")
+
+
+def test_a_value_is_read_back(database: PostgresDatabase) -> None:
+    cache = _cache()
+    assert cache.get(_FILE) is None
+    assert cache.put(_FILE, _Value(text="v")) is None
+    assert cache.get(_FILE) == _Value(text="v")
+    assert set(database.urls) == {_URL}
+    assert database.closed == len(database.urls)
+
+
+def test_connector_arguments_override_the_environment(
+    database: PostgresDatabase,
+) -> None:
+    cache = CacheFactory[_Value]().create_cache(
+        {
+            "type": "postgres",
+            "connector": {"url": "postgresql://other.invalid/x"},
+            "model_provider": _Provider(),
+            "namespace": "q",
+        }
+    )
+    cache.get(_FILE)
+    assert database.urls == ["postgresql://other.invalid/x"]
+
+
+@pytest.mark.parametrize("refusal", [psycopg.OperationalError, OSError])
+def test_an_unreachable_server_is_a_failure_without_the_url(
+    database: PostgresDatabase, refusal: type[Exception]
+) -> None:
+    database.refuse = refusal(f"cannot reach {_URL}")
+    expected = CacheFailure(reason=f"PostgreSQL {refusal.__name__}")
+    assert _cache().get(_FILE) == expected
+    assert _cache().put(_FILE, _Value(text="v")) == expected
+
+
+@pytest.mark.parametrize("statement", ["CREATE", "SELECT", "INSERT"])
+def test_a_failing_statement_is_a_failure(
+    database: PostgresDatabase, statement: str
+) -> None:
+    database.fail_on = statement
+    cache = _cache()
+    results = (cache.get(_FILE), cache.put(_FILE, _Value(text="v")))
+    assert CacheFailure(reason="PostgreSQL ProgrammingError") in results
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [(None, CacheType.SQLITE), ("", CacheType.SQLITE), (_URL, CacheType.POSTGRES)],
+)
+def test_the_default_follows_the_url(
+    monkeypatch: pytest.MonkeyPatch, url: str | None, expected: CacheType
+) -> None:
+    if url is not None:
+        monkeypatch.setenv("POSTGRES_URL", url)
+    assert DefaultCacheType().cache_type is expected

@@ -94,14 +94,18 @@ def test_an_argument_the_cache_does_not_have_is_rejected() -> None:
 
 
 def test_every_installed_cache_is_available() -> None:
-    assert CacheType.installed() == (CacheType.SQLITE, CacheType.MYSQL)
+    assert CacheType.installed() == (
+        CacheType.SQLITE,
+        CacheType.MYSQL,
+        CacheType.POSTGRES,
+    )
 
 
 def test_a_cache_whose_package_is_missing_is_not_available(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _without(monkeypatch, "pymysql")
-    assert CacheType.installed() == (CacheType.SQLITE,)
+    assert CacheType.installed() == (CacheType.SQLITE, CacheType.POSTGRES)
 
 
 def test_asking_for_a_cache_whose_package_is_missing_lists_what_can_be_built(

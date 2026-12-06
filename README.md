@@ -31,7 +31,7 @@ After changing this repository, bump `version` in `.claude-plugin/plugin.json` a
 `hooks/hooks.json` registers one command per Claude Code event. Each command runs:
 
 ```
-uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra typesafe python -m agentic_hooks --hooks "<json>"
+uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra typesafe --extra postgres python -m agentic_hooks --hooks "<json>"
 ```
 
 The `<json>` is a list of hook configs. It comes from an environment variable when one is set, and otherwise from the file in `hooks/configs/`:
@@ -49,7 +49,7 @@ The configs are plain JSON, so you can read them as examples. Every hook config 
 
 ### Optional packages
 
-The plugin installs only the `typesafe` extra. A classifier or cache whose package is missing is not offered, and asking for it fails with an error that names the package. To use another one, add its extra to the commands in `hooks/hooks.json`, or run the hooks with `--all-extras` when developing:
+The plugin installs the `typesafe` and `postgres` extras. A classifier or cache whose package is missing is not offered, and asking for it fails with an error that names the package. To use another one, add its extra to the commands in `hooks/hooks.json`, or run the hooks with `--all-extras` when developing:
 
 | Extra | Package | Enables |
 | --- | --- | --- |
@@ -57,8 +57,9 @@ The plugin installs only the `typesafe` extra. A classifier or cache whose packa
 | `openai` | `openai` | classifier `openai` |
 | `litellm` | `litellm` | classifier `litellm` |
 | `mysql` | `pymysql` | cache `mysql` |
+| `postgres` | `psycopg` | cache `postgres` (default when `POSTGRES_URL` is set) |
 
-`sqlite` (cache, default) uses the standard library and needs no extra.
+`sqlite` (cache, default without `POSTGRES_URL`) uses the standard library and needs no extra.
 
 ## Hooks
 
@@ -71,6 +72,8 @@ Every hook is configured by a JSON object whose `type` names the hook. The table
 | [`context_hook`](#context_hook) | UserPromptSubmit | Maps host paths in the prompt to container paths |
 | [`public_class_hook`](#public_class_hook) | PreToolUse, edits | Blocks a module with more public classes than allowed |
 | [`pre_edit_dto_hook`](#pre_edit_dto_hook) | PreToolUse, edits | Blocks a DTO with methods, or a validator that should be type hints |
+| [`pre_edit_name_hook`](#pre_edit_name_hook) | PreToolUse, edits | Blocks method names that are not verb-based and attribute names that are not nouns |
+| [`stop_name_hook`](#stop_name_hook) | Stop | The name check on every changed Python file |
 | [`precommit_gate`](#precommit_gate) | Stop | Runs pre-commit on the changed files |
 | [`stop_pytest_hook`](#stop_pytest_hook) | Stop | Runs the pytest suite |
 | [`unit_test_gate`](#unit_test_gate) | Stop | Runs the unit tests in implementation sessions |
@@ -78,14 +81,14 @@ Every hook is configured by a JSON object whose `type` names the hook. The table
 | [`stop_branded_actions_hook`](#stop_branded_actions_hook) | Stop | Reviews the branded type guard pattern of changed action classes |
 | [`parallel_runner_hook`](#parallel_runner_hook) | any | Runs child hooks at the same time |
 
-Gates. `precommit_gate`, `stop_pytest_hook`, `unit_test_gate`, `stop_dto_hook` and `stop_branded_actions_hook` are Stop gates. While a gate fails it blocks the stop (exit code 2) and feeds the failure back, with a note to ask the user through `AskUserQuestion` if Claude cannot fix it. After 5 failures in a row (`max_failures`) the gate lets the stop happen, with a message that the issues were not fixed, so a session cannot loop forever. Each gate keeps its failure count in the system temp directory.
+Gates. `precommit_gate`, `stop_pytest_hook`, `unit_test_gate`, `stop_dto_hook`, `stop_name_hook` and `stop_branded_actions_hook` are Stop gates. While a gate fails it blocks the stop (exit code 2) and feeds the failure back, with a note to ask the user through `AskUserQuestion` if Claude cannot fix it. After 5 failures in a row (`max_failures`) the gate lets the stop happen, with a message that the issues were not fixed, so a session cannot loop forever. Each gate keeps its failure count in the system temp directory.
 
 Edit checks. The edit hooks read the file as it will be after the edit. They skip anything that is not a `.py` file (`suffixes`) and anything under `tests/` (`exclusions`).
 
-Classifiers and caches. The DTO and branded-action hooks ask a classifier a question about each class or action, and cache the answer. Their `classifier` and `cache` keys choose the implementation:
+Classifiers and caches. The DTO, name and branded-action hooks ask a classifier a question about each class or action, and cache the answer. Their `classifier` and `cache` keys choose the implementation:
 
 - `classifier`: `{"type": "jev"}` (default, TypeSafe `system_one`, reads `TYPESAFE_API_KEY`), `{"type": "openai", "model": ..., "api_key": ..., "base_url": ...}`, or `{"type": "litellm", "model": ..., "api_key": ..., "base_url": ...}`. For `openai` and `litellm`, a `True` answer counts as probability 1.0 and `False` as 0.0.
-- `cache`: `{"type": "sqlite"}` (default, `$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`; set `connector.path` to change it), or `{"type": "mysql", "connector": {...}}`. The MySQL connector reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` and `MYSQL_CONNECT_TIMEOUT` when the config does not set them, and the database must exist.
+- `cache`: `{"type": "postgres", "connector": {...}}` (default when `POSTGRES_URL` is set; the connector reads `POSTGRES_URL` and `POSTGRES_CONNECT_TIMEOUT`, and an unreachable database blocks the check), `{"type": "sqlite"}` (default otherwise, `$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`; set `connector.path` to change it), or `{"type": "mysql", "connector": {...}}`. The MySQL connector reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` and `MYSQL_CONNECT_TIMEOUT` when the config does not set them, and the database must exist.
 
 A cache entry is keyed by the normalized source of the file and by a namespace that names the question (for example `ClassCriteria:<instruction>`). The namespace does not name the classifier or its model, so switching classifier on the same cache file returns the old answers. Use a different SQLite path or MySQL database when you switch.
 
@@ -133,6 +136,22 @@ PreToolUse on edits. It checks the edited file with the DTO method check (see [C
 
 ```json
 {"type": "pre_edit_dto_hook", "classifier": {"type": "jev"}, "cache": {"type": "sqlite"}}
+```
+
+### pre_edit_name_hook
+
+PreToolUse on edits. A method name must be verb-based and follow the verb pattern of the other methods in its class; a field or property name must be noun-based. The classifier gets names only, never class source, with one call per uncached name. Dunders, validators and property setters and deleters are skipped. Every class in the edited file is checked, so existing names can block an edit. It takes `classifier` and `cache` keys.
+
+```json
+{"type": "pre_edit_name_hook", "classifier": {"type": "jev"}}
+```
+
+### stop_name_hook
+
+Stop gate. The name check of `pre_edit_name_hook` on every changed Python file. It fails closed. It takes `classifier` and `cache` keys.
+
+```json
+{"type": "stop_name_hook", "classifier": {"type": "jev"}}
 ```
 
 ### precommit_gate

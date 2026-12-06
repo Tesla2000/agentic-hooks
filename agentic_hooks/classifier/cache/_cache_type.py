@@ -6,6 +6,7 @@ from typing import Self
 class CacheType(str, Enum):
     SQLITE = "sqlite"
     MYSQL = "mysql"
+    POSTGRES = "postgres"
 
     @property
     def package(self) -> str:
@@ -18,4 +19,8 @@ class CacheType(str, Enum):
         return tuple(type_ for type_ in cls if find_spec(type_.package) is not None)
 
 
-_PACKAGES = {CacheType.SQLITE: "sqlite3", CacheType.MYSQL: "pymysql"}
+_PACKAGES = {
+    CacheType.SQLITE: "sqlite3",
+    CacheType.MYSQL: "pymysql",
+    CacheType.POSTGRES: "psycopg",
+}

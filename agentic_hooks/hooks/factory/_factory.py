@@ -11,7 +11,9 @@ from agentic_hooks.hooks.notifier import Notifier
 from agentic_hooks.hooks.out_of_scope_edits_preventer import OutOfScopeEditsPreventer
 from agentic_hooks.hooks.parallel_runner import ParallelRunnerHook
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
+from agentic_hooks.hooks.pre_edit_names import PreEditNameHook
 from agentic_hooks.hooks.stop_dto_methods import StopDtoHook
+from agentic_hooks.hooks.stop_names import StopNameHook
 from agentic_hooks.hooks.stop_precommit import PrecommitGate
 from agentic_hooks.hooks.stop_pytest import StopPytestHook
 from agentic_hooks.hooks.stop_typeguard_actions import StopTypeguardActionsHook
@@ -54,6 +56,10 @@ class HookFactory(BaseModel):
                 return StopDtoHook.model_validate(config)
             case HookType.STOP_BRANDED_ACTIONS_HOOK:
                 return StopTypeguardActionsHook.model_validate(config)
+            case HookType.PRE_EDIT_NAME_HOOK:
+                return PreEditNameHook.model_validate(config)
+            case HookType.STOP_NAME_HOOK:
+                return StopNameHook.model_validate(config)
             case HookType.PARALLEL_RUNNER_HOOK:
                 children = config.get("hooks", ())
                 if not isinstance(children, Sequence):

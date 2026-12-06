@@ -16,7 +16,7 @@ from agentic_hooks.classifier.cache._cache_type import CacheType
 from agentic_hooks.hooks.factory import HookFactory
 from tests import payloads
 from tests.chat_server import ChatServer
-from tests.fakes import MysqlDatabase
+from tests.fakes import MysqlDatabase, PostgresDatabase
 
 _DTO_WITH_A_METHOD = "class Resources:\n    wood: int\n\n    def total(self) -> int:\n        return self.wood\n"
 
@@ -69,7 +69,10 @@ def classifier(
 
 @pytest.fixture(params=list(CacheType), ids=lambda type_: type_.value)
 def cache(
-    request: pytest.FixtureRequest, tmp_path: Path, mysql_database: MysqlDatabase
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+    mysql_database: MysqlDatabase,
+    postgres_database: PostgresDatabase,
 ) -> _Setup:
     """A cache whose storage can be counted."""
     type_: CacheType = request.param
@@ -89,6 +92,12 @@ def cache(
                 "connector": {"host": "db.example"},
             }
             return _Setup(config, lambda: len(mysql_database.rows))
+        case CacheType.POSTGRES:
+            config = {
+                "type": "postgres",
+                "connector": {"url": "postgresql://db.invalid/cache"},
+            }
+            return _Setup(config, lambda: len(postgres_database.rows))
         case _:
             assert_never(type_)
 

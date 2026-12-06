@@ -39,6 +39,10 @@ class CacheFactory[Value: BaseModel](BaseModel):
                 from agentic_hooks.classifier.cache import mysql  # ignore
 
                 return mysql.MysqlCache.model_validate(arguments)
+            case CacheType.POSTGRES:
+                from agentic_hooks.classifier.cache import postgres  # ignore
+
+                return postgres.PostgresCache.model_validate(arguments)
             case _:
                 assert_never(type_)
 

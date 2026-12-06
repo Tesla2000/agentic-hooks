@@ -8,6 +8,7 @@ from agentic_hooks.classifier import (
     SourceFile,
 )
 from agentic_hooks.classifier.cache import Cache
+from agentic_hooks.classifier.cache._default_cache_type import DefaultCacheType
 from agentic_hooks.classifier.cache.factory import CacheFactory
 from agentic_hooks.classifier.factory import ClassifierFactory
 from agentic_hooks.classifier.model_provider import ModelProvider, Probability
@@ -36,7 +37,9 @@ class DtoMethodChecker(FileChecker):
     classifier_factory: InstanceOf[ClassifierFactory[ClassVerdicts]] = Field(
         default_factory=ClassifierFactory[ClassVerdicts]
     )
-    cache_config: Mapping[str, object] = {"type": "sqlite"}
+    cache_config: Mapping[str, object] = Field(
+        default_factory=lambda: {"type": DefaultCacheType().cache_type.value}
+    )
     classifier_config: Mapping[str, object] = {"type": "jev"}
     cache: InstanceOf[Cache[ClassVerdicts]] = Field(
         default_factory=lambda data: data["cache_factory"].create_cache(

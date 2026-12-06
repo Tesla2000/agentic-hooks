@@ -26,6 +26,9 @@ litellm = [
 mysql = [
     "pymysql>=1.2.4",
 ]
+postgres = [
+    "psycopg[binary]>=3.3.9",
+]
 
 [dependency-groups]
 dev = [

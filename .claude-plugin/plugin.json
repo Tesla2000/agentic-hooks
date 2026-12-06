@@ -1,6 +1,6 @@
 {
   "name": "agentic-hooks",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Shared Claude Code hooks: edit guard by session role, Stop-time verification (pre-commit, unit tests), notification sounds, host-to-container path mapping",
   "license": "MIT",
   "author": {

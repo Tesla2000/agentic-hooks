@@ -4,6 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Self
 
+import psycopg
 from pydantic import BaseModel, Field, PrivateAttr
 from pymysql.err import ProgrammingError
 
@@ -152,3 +153,56 @@ class MysqlDatabase:
         if self.refuse is not None:
             raise self.refuse
         return MysqlConnection(self)
+
+
+class PostgresCursor:
+    def __init__(self, database: "PostgresDatabase") -> None:
+        self._database = database
+        self._row: tuple[str] | None = None
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def execute(self, sql: str | bytes, params: tuple[str, ...] = ()) -> None:
+        text = sql.decode() if isinstance(sql, bytes) else sql
+        if self._database.fail_on in text:
+            raise psycopg.ProgrammingError("bad sql")
+        if text.startswith("SELECT"):
+            value = self._database.rows.get(params[0])
+            self._row = None if value is None else (value,)
+        if text.startswith("INSERT"):
+            self._database.rows[params[0]] = params[1]
+
+    def fetchone(self) -> tuple[str] | None:
+        return self._row
+
+
+class PostgresConnection:
+    def __init__(self, database: "PostgresDatabase") -> None:
+        self._database = database
+
+    def cursor(self) -> PostgresCursor:
+        return PostgresCursor(self._database)
+
+    def close(self) -> None:
+        self._database.closed += 1
+
+
+class PostgresDatabase:
+    """A table of key to value that stands in for a PostgreSQL server."""
+
+    def __init__(self) -> None:
+        self.rows: dict[str, str] = {}
+        self.urls: list[str] = []
+        self.closed = 0
+        self.fail_on = "\0"
+        self.refuse: Exception | None = None
+
+    def connect(self, url: str, **settings: object) -> PostgresConnection:
+        self.urls.append(url)
+        if self.refuse is not None:
+            raise self.refuse
+        return PostgresConnection(self)
