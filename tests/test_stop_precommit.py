@@ -1,168 +1,102 @@
-import io
-import json
-import runpy
-import subprocess
-import sys
-import tempfile
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
-from stop_precommit import PrecommitGate
 
-_GIT = ("git", "-c", "user.name=t", "-c", "user.email=t@example.com")
-_CONFIG = "repos: []\n"
+from agentic_hooks import ClaudeExitCode
+from agentic_hooks.hooks._command_result import CommandResult
+from agentic_hooks.hooks.stop_precommit import PrecommitGate
+from tests import payloads
+from tests.fakes import ScriptedRunner, failed, ok
 
 
-def _git(project: Path, *arguments: str) -> None:
-    subprocess.run(
-        (*_GIT, *arguments), cwd=project, check=True, capture_output=True
+def _project(tmp_path: Path, *names: str, config: bool = True) -> None:
+    for name in names:
+        (tmp_path / name).write_text("x = 1\n")
+    if config:
+        (tmp_path / ".pre-commit-config.yaml").write_text("repos: []\n")
+
+
+def _gate(tmp_path: Path, runner: ScriptedRunner) -> PrecommitGate:
+    return PrecommitGate(project=tmp_path, state_dir=tmp_path, runner=runner)
+
+
+def _git_lists(
+    changed: str = "", untracked: str = "", precommit: CommandResult | None = None
+) -> ScriptedRunner:
+    def respond(command: tuple[str, ...]) -> CommandResult | None:
+        if command[0] != "git":
+            return precommit if precommit is not None else ok()
+        return ok(changed if command[1] == "diff" else untracked)
+
+    return ScriptedRunner(responder=respond)
+
+
+def test_names() -> None:
+    assert PrecommitGate.gate_name() == "precommit"
+    assert PrecommitGate.title() == "pre-commit"
+
+
+async def test_runs_pre_commit_on_changed_and_untracked_files(tmp_path: Path) -> None:
+    _project(tmp_path, "b.py", "a.py")
+    runner = _git_lists(changed="b.py\na.py\n", untracked="a.py\ngone.py\n")
+    code = await _gate(tmp_path, runner).run(payloads.stop())
+    assert code == ClaudeExitCode.SUCCESS
+    assert runner.calls[-1] == (
+        ("uv", "run", "pre-commit", "run", "--files", "a.py", "b.py"),
+        tmp_path,
+        None,
     )
 
 
-def _result(code: int, out: str = "") -> subprocess.CompletedProcess[str]:
-    return subprocess.CompletedProcess(
-        args=(), returncode=code, stdout=out, stderr=""
-    )
+async def test_failing_hooks_block_with_their_output(tmp_path: Path) -> None:
+    _project(tmp_path, "a.py")
+    runner = _git_lists(changed="a.py\n", precommit=failed("ruff failed"))
+    gate = _gate(tmp_path, runner)
+    assert await gate.run(payloads.stop()) == ClaudeExitCode.BLOCKING_ERROR
+    assert gate.log_path("s1").read_text() == "ruff failed"
 
 
-def _feed(monkeypatch: pytest.MonkeyPatch, session: str) -> None:
-    monkeypatch.setattr(
-        sys, "stdin", io.StringIO(json.dumps({"session_id": session}))
-    )
+async def test_nothing_changed_passes_without_running_pre_commit(
+    tmp_path: Path,
+) -> None:
+    _project(tmp_path)
+    runner = _git_lists()
+    assert await _gate(tmp_path, runner).run(payloads.stop()) == ClaudeExitCode.SUCCESS
+    assert all(command[0] == "git" for command, _, _ in runner.calls)
 
 
-@pytest.fixture
-def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    project = tmp_path / "proj"
-    project.mkdir()
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
-    _git(project, "init", "-q")
-    (project / "a.py").write_text("x = 1\n")
-    _git(project, "add", ".")
-    _git(project, "commit", "-q", "-m", "base")
-    return project
+async def test_project_without_a_config_passes(tmp_path: Path) -> None:
+    _project(tmp_path, "a.py", config=False)
+    runner = _git_lists(changed="a.py\n")
+    assert await _gate(tmp_path, runner).run(payloads.stop()) == ClaudeExitCode.SUCCESS
+    assert all(command[0] == "git" for command, _, _ in runner.calls)
 
 
-class TestPrecommitChangedFiles:
-    @staticmethod
-    def test_lists_modified_and_untracked_files(project: Path) -> None:
-        (project / "a.py").write_text("x = 2\n")
-        (project / "new.py").write_text("y = 1\n")
-        assert PrecommitGate.changed_files("s") == ["a.py", "new.py"]
+async def test_pre_commit_that_cannot_run_passes(tmp_path: Path) -> None:
+    _project(tmp_path, "a.py")
 
-    @staticmethod
-    def test_falls_back_to_edit_log_without_git(
-        project: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        PrecommitGate.record_edit("f", "a.py")
-        monkeypatch.setenv("PATH", "")
-        assert PrecommitGate.changed_files("f") == ["a.py"]
+    def respond(command: tuple[str, ...]) -> CommandResult | None:
+        return ok("a.py\n") if command[0] == "git" else None
 
-    @staticmethod
-    def test_git_failure_is_none(project: Path) -> None:
-        assert PrecommitGate._git_names(project, ("no-such-command",)) is None
-
-    @staticmethod
-    def test_missing_git_is_none(
-        project: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("PATH", "")
-        assert PrecommitGate._git_names(project, ("status",)) is None
+    runner = ScriptedRunner(responder=respond)
+    assert await _gate(tmp_path, runner).run(payloads.stop()) == ClaudeExitCode.SUCCESS
 
 
-class TestPrecommitRun:
-    @staticmethod
-    def test_no_changes_passes(
-        project: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        (project / ".pre-commit-config.yaml").write_text(_CONFIG)
-        _feed(monkeypatch, "n")
-        assert PrecommitGate.run() == 0
-
-    @staticmethod
-    def test_no_config_passes_without_running(
-        project: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        (project / "a.py").write_text("x = 2\n")
-        _feed(monkeypatch, "nc")
-        with patch.object(
-            PrecommitGate, PrecommitGate._run_precommit.__name__, autospec=True
-        ) as run:
-            assert PrecommitGate.run() == 0
-        run.assert_not_called()
-
-    @staticmethod
-    def test_failing_precommit_blocks(
-        project: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        (project / ".pre-commit-config.yaml").write_text(_CONFIG)
-        (project / "a.py").write_text("x = 2\n")
-        _feed(monkeypatch, "pc")
-        with patch.object(
-            PrecommitGate,
-            PrecommitGate._run_precommit.__name__,
-            autospec=True,
-            return_value=_result(1, out="ruff: E501"),
-        ):
-            assert PrecommitGate.run() == 2
-        assert "pre-commit failed (attempt 1/5)" in capsys.readouterr().err
-
-    @staticmethod
-    def test_passing_precommit_clears_edits(
-        project: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        (project / ".pre-commit-config.yaml").write_text(_CONFIG)
-        (project / "a.py").write_text("x = 2\n")
-        PrecommitGate.record_edit("ok", "a.py")
-        _feed(monkeypatch, "ok")
-        with patch.object(
-            PrecommitGate,
-            PrecommitGate._run_precommit.__name__,
-            autospec=True,
-            return_value=_result(0),
-        ):
-            assert PrecommitGate.run() == 0
-        assert not PrecommitGate.edits_path("ok").exists()
+async def test_git_that_cannot_run_blocks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _project(tmp_path, "a.py")
+    runner = ScriptedRunner(responder=lambda command: None)
+    code = await _gate(tmp_path, runner).run(payloads.stop())
+    assert code == ClaudeExitCode.BLOCKING_ERROR
+    assert "git could not run" in capsys.readouterr().err
 
 
-class TestPrecommitCommand:
-    @staticmethod
-    def test_missing_uv_gives_no_result(
-        project: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("PATH", "")
-        assert PrecommitGate._run_precommit(["a.py"]) is None
-
-
-class TestPrecommitUnrunnable:
-    @staticmethod
-    def test_missing_runner_passes_the_gate(
-        project: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        (project / ".pre-commit-config.yaml").write_text(_CONFIG)
-        (project / "a.py").write_text("x = 2\n")
-        _feed(monkeypatch, "mr")
-        with patch.object(
-            PrecommitGate,
-            PrecommitGate._run_precommit.__name__,
-            autospec=True,
-            return_value=None,
-        ):
-            assert PrecommitGate.run() == 0
-
-
-class TestPrecommitEntrypoint:
-    @staticmethod
-    def test_exits_0_with_nothing_changed(
-        project: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        (project / ".pre-commit-config.yaml").write_text(_CONFIG)
-        _feed(monkeypatch, "ep")
-        script = Path(__file__).resolve().parents[1] / "scripts" / "stop_precommit.py"
-        with pytest.raises(SystemExit) as exit_info:
-            runpy.run_path(str(script), run_name="__main__")
-        assert exit_info.value.code == 0
+async def test_git_that_fails_blocks_with_its_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _project(tmp_path, "a.py")
+    runner = ScriptedRunner(responder=lambda command: failed(stderr="fatal: no repo\n"))
+    code = await _gate(tmp_path, runner).run(payloads.stop())
+    assert code == ClaudeExitCode.BLOCKING_ERROR
+    assert "git diff --name-only HEAD failed: fatal: no repo" in capsys.readouterr().err

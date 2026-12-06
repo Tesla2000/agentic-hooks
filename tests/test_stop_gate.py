@@ -1,153 +1,142 @@
-import io
 import json
-import subprocess
-import tempfile
+import sys
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
-from stop_gate import StopGate
-from stop_request import StopRequest
+from claude_code_payloads import HookPayload
+
+from agentic_hooks import ClaudeExitCode
+from agentic_hooks.hooks.stop_gate import StopGate
+from tests import payloads
+from tests.fakes import ScriptedRunner
 
 
 class _Gate(StopGate):
+    output: str = "failure output"
+
     @classmethod
     def gate_name(cls) -> str:
-        return "test-gate"
+        return "demo"
 
     @classmethod
     def title(cls) -> str:
-        return "Test gate"
+        return "Demo gate"
 
-    @classmethod
-    def run(cls) -> int:
-        return 0
-
-
-@pytest.fixture
-def temp_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    return tmp_path
+    async def _run(self, payload: HookPayload) -> ClaudeExitCode:
+        return self.block(payload.session_id, self.output)
 
 
-class TestStopGateRequest:
-    @staticmethod
-    def test_reads_session_and_transcript() -> None:
-        stream = io.StringIO('{"session_id": "s1", "transcript_path": "/t"}')
-        assert _Gate.read_request(stream) == StopRequest("s1", "/t")
-
-    @staticmethod
-    def test_invalid_json_uses_unknown_session() -> None:
-        assert _Gate.read_request(io.StringIO("{nope")) == StopRequest(
-            "unknown", ""
-        )
-
-    @staticmethod
-    def test_non_string_fields_are_empty() -> None:
-        stream = io.StringIO('{"session_id": 3}')
-        assert _Gate.read_request(stream) == StopRequest("unknown", "")
-
-
-class TestStopGateProjectDir:
-    @staticmethod
-    def test_uses_claude_project_dir(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
-        assert _Gate.project_dir() == tmp_path.resolve()
+def _gate(
+    tmp_path: Path,
+    runner: ScriptedRunner | None = None,
+    max_failures: int = 5,
+    output: str = "failure output",
+    output_tail_lines: int = 80,
+    alarm_timeout: float = 10,
+) -> _Gate:
+    return _Gate(
+        state_dir=tmp_path,
+        runner=runner or ScriptedRunner(),
+        max_failures=max_failures,
+        output=output,
+        output_tail_lines=output_tail_lines,
+        alarm_timeout=alarm_timeout,
+    )
 
 
-class TestStopGateEdits:
-    @staticmethod
-    def test_records_and_lists_project_files_only(
-        temp_dir: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        project = temp_dir / "proj"
-        project.mkdir()
-        (project / "a.py").write_text("x")
-        monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
-        _Gate.record_edit("s", "a.py")
-        _Gate.record_edit("s", "/elsewhere/outside.py")
-        _Gate.record_edit("s", "missing.py")
-        assert _Gate.edited_files("s") == ["a.py"]
-
-    @staticmethod
-    def test_no_log_means_no_edits(temp_dir: Path) -> None:
-        assert _Gate.edited_files("never") == []
-
-    @staticmethod
-    def test_clear_removes_the_log(temp_dir: Path) -> None:
-        _Gate.record_edit("c", "a.py")
-        _Gate.clear_edits("c")
-        assert not _Gate.edits_path("c").exists()
-
-    @staticmethod
-    def test_unwritable_log_is_ignored(temp_dir: Path) -> None:
-        _Gate.edits_path("d").mkdir()
-        _Gate.record_edit("d", "a.py")
+def test_defaults_come_from_the_environment(tmp_path: Path) -> None:
+    gate = _Gate()
+    assert gate.project == tmp_path.resolve()
+    assert gate.state_dir == tmp_path
 
 
-class TestStopGatePassAndBlock:
-    @staticmethod
-    def test_pass_clears_counter_and_log(temp_dir: Path) -> None:
-        _Gate.counter_path("p").write_text("2")
-        _Gate.log_path("p").write_text("old")
-        assert _Gate.pass_gate("p") == 0
-        assert not _Gate.counter_path("p").exists()
-        assert not _Gate.log_path("p").exists()
-
-    @staticmethod
-    def test_first_failure_blocks_with_attempt_count(
-        temp_dir: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        assert _Gate.block("b", "boom\n") == 2
-        err = capsys.readouterr().err
-        assert "Test gate failed (attempt 1/5)" in err
-        assert _Gate.log_path("b").read_text() == "boom\n"
-
-    @staticmethod
-    def test_sixth_failure_lets_the_stop_happen(
-        temp_dir: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        with patch.object(_Gate, _Gate.alarm.__name__, autospec=True):
-            codes = [_Gate.block("x", "fail") for _ in range(6)]
-        assert codes == [2, 2, 2, 2, 2, 0]
-        out = capsys.readouterr().out
-        assert "failed 6 times in a row" in json.loads(out)["systemMessage"]
-
-    @staticmethod
-    def test_unwritable_counter_still_blocks(temp_dir: Path) -> None:
-        _Gate.counter_path("u").mkdir()
-        assert _Gate.block("u", "fail") == 2
-
-    @staticmethod
-    def test_unreadable_counter_counts_as_zero(temp_dir: Path) -> None:
-        _Gate.counter_path("v").write_text("not a number")
-        assert _Gate._failure_count("v") == 0
-
-    @staticmethod
-    def test_output_tail_keeps_last_lines() -> None:
-        output = "\n".join(str(i) for i in range(100))
-        assert _Gate._tail(output).splitlines()[0] == "20"
-        assert len(_Gate._tail(output).splitlines()) == 80
-
-    @staticmethod
-    def test_unwritable_log_is_ignored(temp_dir: Path) -> None:
-        _Gate.log_path("l").mkdir()
-        _Gate._save_output("l", "output")
+def test_project_falls_back_to_the_working_directory(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR")
+    assert _Gate().project == Path.cwd().resolve()
 
 
-class TestStopGateAlarm:
-    @staticmethod
-    def test_runs_the_alarm_script() -> None:
-        with patch.object(subprocess, subprocess.run.__name__, autospec=True) as run:
-            _Gate.alarm()
-        assert run.call_args.args[0] == ("bash", str(_Gate.ALARM_SCRIPT))
+def test_state_files_are_named_after_the_gate_and_session(tmp_path: Path) -> None:
+    gate = _gate(tmp_path)
+    assert gate.counter_path("s1") == tmp_path / "claude-demo-s1.count"
+    assert gate.log_path("s1") == tmp_path / "claude-demo-s1.log"
 
-    @staticmethod
-    def test_missing_bash_is_ignored() -> None:
-        with patch.object(
-            subprocess, subprocess.run.__name__, autospec=True,
-            side_effect=OSError("no bash"),
-        ):
-            _Gate.alarm()
+
+async def test_a_failure_blocks_and_tells_claude_to_ask(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gate = _gate(tmp_path)
+    assert await gate.run(payloads.stop()) == ClaudeExitCode.BLOCKING_ERROR
+    err = capsys.readouterr().err
+    assert "Demo gate failed (attempt 1/5)" in err
+    assert "failure output" in err
+    assert "AskUserQuestion" in err
+    assert gate.counter_path("s1").read_text() == "1"
+    assert gate.log_path("s1").read_text() == "failure output"
+
+
+async def test_the_stop_is_allowed_after_max_failures(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gate = _gate(tmp_path, max_failures=2)
+    codes = [await gate.run(payloads.stop()) for _ in range(3)]
+    assert codes == [
+        ClaudeExitCode.BLOCKING_ERROR,
+        ClaudeExitCode.BLOCKING_ERROR,
+        ClaudeExitCode.SUCCESS,
+    ]
+    captured = capsys.readouterr()
+    notice = "Demo gate failed 3 times in a row. The issues were NOT fixed."
+    assert notice in json.loads(captured.out)["systemMessage"]
+    assert notice in captured.err
+
+
+async def test_the_alarm_sounds_when_the_attempts_run_out(tmp_path: Path) -> None:
+    runner = ScriptedRunner()
+    gate = _gate(tmp_path, runner=runner, max_failures=0, alarm_timeout=7)
+    await gate.run(payloads.stop())
+    ((command, _, timeout),) = runner.calls
+    assert command == (sys.executable, str(gate.alarm_script))
+    assert timeout == 7
+
+
+async def test_only_the_tail_of_the_output_is_shown_but_all_is_saved(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = "\n".join(f"line {i}" for i in range(10))
+    gate = _gate(tmp_path, output=output, output_tail_lines=2)
+    await gate.run(payloads.stop())
+    err = capsys.readouterr().err
+    assert "line 9" in err
+    assert "line 8" in err
+    assert "line 7" not in err
+    assert gate.log_path("s1").read_text() == output
+
+
+def test_passing_clears_the_failure_state(tmp_path: Path) -> None:
+    gate = _gate(tmp_path)
+    gate.counter_path("s1").write_text("3")
+    gate.log_path("s1").write_text("old")
+    assert gate.pass_gate("s1") == ClaudeExitCode.SUCCESS
+    assert not gate.counter_path("s1").exists()
+    assert not gate.log_path("s1").exists()
+
+
+def test_passing_with_no_state_is_fine(tmp_path: Path) -> None:
+    assert _gate(tmp_path).pass_gate("s1") == ClaudeExitCode.SUCCESS
+
+
+async def test_an_unreadable_counter_restarts_the_count(tmp_path: Path) -> None:
+    gate = _gate(tmp_path)
+    gate.counter_path("s1").write_text("not a number")
+    await gate.run(payloads.stop())
+    assert gate.counter_path("s1").read_text() == "1"
+
+
+async def test_state_that_cannot_be_written_does_not_break_the_gate(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gate = _gate(tmp_path / "missing" / "dir")
+    assert await gate.run(payloads.stop()) == ClaudeExitCode.BLOCKING_ERROR
+    assert "Demo gate failed (attempt 1/5)" in capsys.readouterr().err

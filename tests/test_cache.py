@@ -1,61 +1,57 @@
-import sqlite3
-from pathlib import Path
+from pydantic import BaseModel
 
-from cache_connector import CacheConnector
-from cache_key import CacheKey
-from cache_table import CacheTable
-from check_cache import CheckCache
+from agentic_hooks.classifier import SourceFile
+from agentic_hooks.classifier.cache import CacheFailure
+from agentic_hooks.classifier.model_provider import ModelProvider
+from tests.fakes import MemoryCache
 
-
-class TestCacheConnector:
-    @staticmethod
-    def test_connect_creates_database_and_schema(tmp_path: Path) -> None:
-        connection = CacheConnector.connect(tmp_path / "nested" / "c.sqlite3")
-        assert isinstance(connection, sqlite3.Connection)
-        tables = connection.execute(
-            "SELECT name FROM sqlite_master WHERE name = 'checks'"
-        ).fetchall()
-        assert tables == [("checks",)]
-
-    @staticmethod
-    def test_unwritable_location_is_returned_as_value(tmp_path: Path) -> None:
-        blocker = tmp_path / "file"
-        blocker.write_text("")
-        assert isinstance(
-            CacheConnector.connect(blocker / "c.sqlite3"), OSError
-        )
+_FILE = SourceFile(label="a.py", source="class A: ...")
 
 
-class TestCheckCache:
-    @staticmethod
-    def test_put_then_get_returns_value(tmp_path: Path) -> None:
-        connection = CacheConnector.connect(tmp_path / "c.sqlite3")
-        assert isinstance(connection, sqlite3.Connection)
-        cache = CheckCache(connection=connection)
-        key = CacheKey(CacheTable.classifications, "abc")
-        cache.put(key, "data")
-        assert cache.get(key) == "data"
+class _Value(BaseModel):
+    score: float
 
-    @staticmethod
-    def test_missing_key_is_none(tmp_path: Path) -> None:
-        connection = CacheConnector.connect(tmp_path / "c.sqlite3")
-        assert isinstance(connection, sqlite3.Connection)
-        cache = CheckCache(connection=connection)
-        assert cache.get(CacheKey(CacheTable.clean_sources, "x")) is None
 
-    @staticmethod
-    def test_no_connection_means_no_cache() -> None:
-        cache = CheckCache(connection=None)
-        key = CacheKey(CacheTable.classifications, "abc")
-        cache.put(key, "data")
-        assert cache.get(key) is None
+class _Provider(ModelProvider[_Value]):
+    def get_model(self) -> type[_Value]:
+        return _Value
 
-    @staticmethod
-    def test_database_errors_are_swallowed(tmp_path: Path) -> None:
-        connection = CacheConnector.connect(tmp_path / "c.sqlite3")
-        assert isinstance(connection, sqlite3.Connection)
-        connection.close()
-        cache = CheckCache(connection=connection)
-        key = CacheKey(CacheTable.classifications, "abc")
-        cache.put(key, "data")
-        assert cache.get(key) is None
+
+def _cache(**arguments: object) -> MemoryCache[_Value]:
+    return MemoryCache(model_provider=_Provider(), **arguments)
+
+
+def test_a_value_comes_back_as_the_model_it_was_put_in_as() -> None:
+    cache = _cache()
+    assert cache.put(_FILE, _Value(score=0.25)) is None
+    assert cache.get(_FILE) == _Value(score=0.25)
+
+
+def test_a_value_is_stored_as_json() -> None:
+    cache = _cache()
+    cache.put(_FILE, _Value(score=0.25))
+    assert cache.values == {_FILE.source: '{"score":0.25}'}
+
+
+def test_an_unknown_file_is_a_miss() -> None:
+    assert _cache().get(_FILE) is None
+
+
+def test_a_stored_entry_that_no_longer_fits_the_model_is_a_miss() -> None:
+    cache = _cache(values={_FILE.source: '{"old_field": 1}'})
+    assert cache.get(_FILE) is None
+
+
+def test_a_stored_entry_that_is_not_json_is_a_miss() -> None:
+    cache = _cache(values={_FILE.source: "not json"})
+    assert cache.get(_FILE) is None
+
+
+def test_a_failed_read_is_returned_not_raised() -> None:
+    failure = CacheFailure(reason="disk gone")
+    assert _cache(read_failure=failure).get(_FILE) == failure
+
+
+def test_a_failed_write_is_returned_not_raised() -> None:
+    failure = CacheFailure(reason="read-only")
+    assert _cache(write_failure=failure).put(_FILE, _Value(score=1)) == failure

@@ -1,144 +1,69 @@
-import io
 import json
-import runpy
-import subprocess
-import sys
-import tempfile
 from pathlib import Path
-from unittest.mock import patch
 
-import pytest
-from stop_request import StopRequest
-from stop_unit_tests import UnitTestGate
-
-_IMPLEMENTATION = "implementation: parser"
-_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "stop_unit_tests.py"
+from agentic_hooks import ClaudeExitCode
+from agentic_hooks.hooks.stop_unit_tests import UnitTestGate
+from tests import payloads
+from tests.fakes import ScriptedRunner, failed, ok
 
 
-def _request(tmp_path: Path, title: str, session: str) -> StopRequest:
-    path = tmp_path / f"t-{session}.jsonl"
-    entry = {"type": "custom-title", "sessionId": session, "customTitle": title}
-    path.write_text(json.dumps(entry) + "\n")
-    return StopRequest(session, str(path))
+def _transcript(tmp_path: Path, title: str) -> Path:
+    path = tmp_path / "transcript.jsonl"
+    entry = {"type": "custom-title", "sessionId": "s1", "customTitle": title}
+    path.write_text(json.dumps(entry))
+    return path
 
 
-def _feed(monkeypatch: pytest.MonkeyPatch, request: StopRequest) -> None:
-    payload = {
-        "session_id": request.session_id,
-        "transcript_path": request.transcript_path,
-    }
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+def _gate(tmp_path: Path, runner: ScriptedRunner) -> UnitTestGate:
+    return UnitTestGate(project=tmp_path, state_dir=tmp_path, runner=runner)
 
 
-def _result(code: int, out: str = "") -> subprocess.CompletedProcess[str]:
-    return subprocess.CompletedProcess(
-        args=(), returncode=code, stdout=out, stderr=""
-    )
+def _with_unit_tests(tmp_path: Path) -> None:
+    (tmp_path / "tests" / "unit").mkdir(parents=True)
 
 
-@pytest.fixture
-def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    project = tmp_path / "proj"
-    (project / "tests" / "unit").mkdir(parents=True)
-    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    return project
+def test_names_and_command() -> None:
+    assert UnitTestGate.gate_name() == "unit-tests"
+    assert UnitTestGate.title() == "Unit tests"
+    assert UnitTestGate().command == ("uv", "run", "pytest", "tests/unit", "-q", "-x")
 
 
-class TestUnitTestGateApplies:
-    @staticmethod
-    def test_applies_to_implementation_with_unit_dir(
-        project: Path, tmp_path: Path
-    ) -> None:
-        request = _request(tmp_path, _IMPLEMENTATION, "u")
-        assert UnitTestGate._applies(request)
-
-    @staticmethod
-    def test_skipped_without_unit_dir(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path / "bare"))
-        request = _request(tmp_path, _IMPLEMENTATION, "u")
-        assert not UnitTestGate._applies(request)
-
-    @staticmethod
-    def test_skipped_for_other_roles(project: Path, tmp_path: Path) -> None:
-        request = _request(tmp_path, "test: write cases", "u")
-        assert not UnitTestGate._applies(request)
+async def test_implementation_sessions_run_the_unit_tests(tmp_path: Path) -> None:
+    _with_unit_tests(tmp_path)
+    runner = ScriptedRunner(responder=lambda command: ok())
+    payload = payloads.stop(transcript=_transcript(tmp_path, "implementation"))
+    assert await _gate(tmp_path, runner).run(payload) == ClaudeExitCode.SUCCESS
+    assert [call[0] for call in runner.calls] == [
+        ("uv", "run", "pytest", "tests/unit", "-q", "-x")
+    ]
 
 
-class TestUnitTestGateRun:
-    @staticmethod
-    def test_other_roles_pass_without_running(
-        project: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        _feed(monkeypatch, _request(tmp_path, "test: write cases", "o"))
-        with patch.object(
-            UnitTestGate, UnitTestGate._run_tests.__name__, autospec=True
-        ) as run:
-            assert UnitTestGate.run() == 0
-        run.assert_not_called()
-
-    @staticmethod
-    def test_failing_tests_block(
-        project: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        _feed(monkeypatch, _request(tmp_path, _IMPLEMENTATION, "ut"))
-        with patch.object(
-            UnitTestGate,
-            UnitTestGate._run_tests.__name__,
-            autospec=True,
-            return_value=_result(1, "FAILED test_a"),
-        ):
-            assert UnitTestGate.run() == 2
-        assert "Unit tests failed (attempt 1/5)" in capsys.readouterr().err
-
-    @staticmethod
-    def test_passing_tests_pass(
-        project: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        _feed(monkeypatch, _request(tmp_path, _IMPLEMENTATION, "ok"))
-        with patch.object(
-            UnitTestGate,
-            UnitTestGate._run_tests.__name__,
-            autospec=True,
-            return_value=_result(0, "1 passed"),
-        ):
-            assert UnitTestGate.run() == 0
-
-    @staticmethod
-    def test_missing_uv_passes(
-        project: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        _feed(monkeypatch, _request(tmp_path, _IMPLEMENTATION, "nu"))
-        monkeypatch.setenv("PATH", "")
-        assert UnitTestGate.run() == 0
-
-    @staticmethod
-    def test_run_tests_gives_none_without_uv(
-        project: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("PATH", "")
-        assert UnitTestGate._run_tests() is None
+async def test_failing_unit_tests_block(tmp_path: Path) -> None:
+    _with_unit_tests(tmp_path)
+    runner = ScriptedRunner(responder=lambda command: failed("1 failed"))
+    gate = _gate(tmp_path, runner)
+    payload = payloads.stop(transcript=_transcript(tmp_path, "implementation"))
+    assert await gate.run(payload) == ClaudeExitCode.BLOCKING_ERROR
+    assert gate.log_path("s1").read_text() == "1 failed"
 
 
-class TestUnitTestGateEntrypoint:
-    @staticmethod
-    def test_exits_0_when_the_role_is_not_implementation(
-        project: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        _feed(monkeypatch, _request(tmp_path, "test: write cases", "e"))
-        with pytest.raises(SystemExit) as exit_info:
-            runpy.run_path(str(_SCRIPT), run_name="__main__")
-        assert exit_info.value.code == 0
+async def test_tests_that_cannot_run_pass(tmp_path: Path) -> None:
+    _with_unit_tests(tmp_path)
+    runner = ScriptedRunner(responder=lambda command: None)
+    payload = payloads.stop(transcript=_transcript(tmp_path, "implementation"))
+    assert await _gate(tmp_path, runner).run(payload) == ClaudeExitCode.SUCCESS
+
+
+async def test_other_roles_are_skipped(tmp_path: Path) -> None:
+    _with_unit_tests(tmp_path)
+    runner = ScriptedRunner()
+    payload = payloads.stop(transcript=_transcript(tmp_path, "test"))
+    assert await _gate(tmp_path, runner).run(payload) == ClaudeExitCode.SUCCESS
+    assert runner.calls == []
+
+
+async def test_projects_without_unit_tests_are_skipped(tmp_path: Path) -> None:
+    runner = ScriptedRunner()
+    payload = payloads.stop(transcript=_transcript(tmp_path, "implementation"))
+    assert await _gate(tmp_path, runner).run(payload) == ClaudeExitCode.SUCCESS
+    assert runner.calls == []

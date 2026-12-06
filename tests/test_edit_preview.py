@@ -1,100 +1,64 @@
-import json
 from pathlib import Path
 
-from pydantic import ValidationError
+import pytest
 
-from edit_payload.edit_preview import EditPreview
-from edit_payload.hook_input import HookInput
-from edit_payload.replacement import Replacement
-from edit_payload.tool_input import ToolInput
+from agentic_hooks.hooks._edit_preview import EditPreview
+from tests import payloads
+
+_SOURCE = "a = 1\na = 1\n"
 
 
-class TestEditPreviewParse:
-    @staticmethod
-    def test_parses_tool_input_from_hook_payload() -> None:
-        raw = json.dumps(
-            {"tool_name": "Write", "tool_input": {"file_path": "/a.py"}}
+def test_path_of_a_write() -> None:
+    assert EditPreview(payload=payloads.write("/p/a.py", "")).path == Path("/p/a.py")
+
+
+def test_path_of_a_notebook() -> None:
+    assert EditPreview(payload=payloads.notebook_edit("/p/a.ipynb")).path == Path(
+        "/p/a.ipynb"
+    )
+
+
+def test_write_replaces_everything() -> None:
+    preview = EditPreview(payload=payloads.write("a.py", "new"))
+    assert preview.resulting_source(None) == "new"
+    assert preview.resulting_source("old") == "new"
+
+
+def test_edit_replaces_the_first_match() -> None:
+    preview = EditPreview(payload=payloads.edit("a.py", "a = 1", "a = 2"))
+    assert preview.resulting_source(_SOURCE) == "a = 2\na = 1\n"
+
+
+def test_edit_can_replace_every_match() -> None:
+    preview = EditPreview(payload=payloads.edit("a.py", "a = 1", "a = 2", True))
+    assert preview.resulting_source(_SOURCE) == "a = 2\na = 2\n"
+
+
+def test_multi_edit_applies_the_edits_in_order() -> None:
+    preview = EditPreview(
+        payload=payloads.multi_edit(
+            "a.py", (("a = 1", "b = 1", False), ("b = 1", "c = 1", False))
         )
-        payload = EditPreview.parse(raw)
-        assert isinstance(payload, HookInput)
-        assert payload.tool_input.file_path == "/a.py"
-
-    @staticmethod
-    def test_invalid_json_is_returned_as_value() -> None:
-        assert isinstance(EditPreview.parse("{not json"), ValidationError)
+    )
+    assert preview.resulting_source(_SOURCE) == "c = 1\na = 1\n"
 
 
-class TestEditPreviewResultingSource:
-    @staticmethod
-    def test_write_content_is_the_resulting_source() -> None:
-        tool = ToolInput(file_path="/nowhere.py", content="x = 1\n")
-        assert EditPreview.resulting_source(tool) == "x = 1\n"
+@pytest.mark.parametrize("current", [None, "unrelated"])
+def test_edit_that_cannot_apply_leaves_nothing(current: str | None) -> None:
+    preview = EditPreview(payload=payloads.edit("a.py", "a = 1", "a = 2"))
+    assert preview.resulting_source(current) == ""
 
-    @staticmethod
-    def test_missing_file_without_content_is_empty(tmp_path: Path) -> None:
-        tool = ToolInput(file_path=str(tmp_path / "missing.py"))
-        assert EditPreview.resulting_source(tool) == ""
 
-    @staticmethod
-    def test_directory_path_is_empty(tmp_path: Path) -> None:
-        tool = ToolInput(file_path=str(tmp_path))
-        assert EditPreview.resulting_source(tool) == ""
-
-    @staticmethod
-    def test_single_edit_replaces_first_occurrence(tmp_path: Path) -> None:
-        target = tmp_path / "a.py"
-        target.write_text("a b a")
-        tool = ToolInput(file_path=str(target), old_string="a", new_string="x")
-        assert EditPreview.resulting_source(tool) == "x b a"
-
-    @staticmethod
-    def test_replace_all_replaces_every_occurrence(tmp_path: Path) -> None:
-        target = tmp_path / "a.py"
-        target.write_text("a b a")
-        tool = ToolInput(
-            file_path=str(target),
-            old_string="a",
-            new_string="x",
-            replace_all=True,
+def test_multi_edit_with_one_failing_edit_leaves_nothing() -> None:
+    preview = EditPreview(
+        payload=payloads.multi_edit(
+            "a.py", (("a = 1", "b = 1", False), ("missing", "x", False))
         )
-        assert EditPreview.resulting_source(tool) == "x b x"
-
-    @staticmethod
-    def test_multi_edit_applies_in_order(tmp_path: Path) -> None:
-        target = tmp_path / "a.py"
-        target.write_text("a")
-        tool = ToolInput(
-            file_path=str(target),
-            edits=(
-                Replacement(old_string="a", new_string="b"),
-                Replacement(old_string="b", new_string="c"),
-            ),
-        )
-        assert EditPreview.resulting_source(tool) == "c"
-
-    @staticmethod
-    def test_edit_that_does_not_match_gives_empty_source(
-        tmp_path: Path,
-    ) -> None:
-        target = tmp_path / "a.py"
-        target.write_text("a")
-        tool = ToolInput(
-            file_path=str(target), old_string="zzz", new_string="x"
-        )
-        assert EditPreview.resulting_source(tool) == ""
-
-    @staticmethod
-    def test_no_edit_fields_keep_the_file_text(tmp_path: Path) -> None:
-        target = tmp_path / "a.py"
-        target.write_text("unchanged")
-        tool = ToolInput(file_path=str(target))
-        assert EditPreview.resulting_source(tool) == "unchanged"
+    )
+    assert preview.resulting_source(_SOURCE) == ""
 
 
-class TestEditPreviewUnreadableFile:
-    @staticmethod
-    def test_non_utf8_file_gives_empty_source(tmp_path: Path) -> None:
-        target = tmp_path / "bin.py"
-        target.write_bytes(b"\xff\xfe\x00")
-        tool = ToolInput(file_path=str(target), old_string="a", new_string="b")
-        assert EditPreview.resulting_source(tool) == ""
+def test_notebooks_are_not_python_source() -> None:
+    preview = EditPreview(payload=payloads.notebook_edit("a.ipynb"))
+    assert preview.resulting_source("{}") == ""
+    assert preview.resulting_source(None) == ""

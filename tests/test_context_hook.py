@@ -1,137 +1,134 @@
-import io
 import json
-import runpy
-import sys
-from contextlib import AbstractContextManager
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
-from container_check import ContainerCheck
-from context_hook import ContextHook
-from prompt_reader import PromptReader
-from prompt_request import PromptRequest
 
-_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "translate_host_paths.py"
-
-
-def _inside_container() -> AbstractContextManager[object]:
-    return patch.object(
-        ContainerCheck,
-        ContainerCheck.inside.__name__,
-        autospec=True,
-        return_value=True,
-    )
-
-
-class TestPromptReader:
-    @staticmethod
-    def test_reads_the_prompt() -> None:
-        stream = io.StringIO('{"prompt": "hello"}')
-        assert PromptReader.read(stream) == PromptRequest("hello")
-
-    @staticmethod
-    def test_empty_prompt_is_none() -> None:
-        assert PromptReader.read(io.StringIO('{"prompt": ""}')) is None
-
-    @staticmethod
-    def test_non_string_prompt_is_none() -> None:
-        assert PromptReader.read(io.StringIO('{"prompt": 3}')) is None
-
-    @staticmethod
-    def test_invalid_json_is_none() -> None:
-        assert PromptReader.read(io.StringIO("{nope")) is None
+from agentic_hooks import ClaudeExitCode
+from agentic_hooks.hooks.context_hook import ContextHook
+from agentic_hooks.hooks.context_hook._container_check import ContainerCheck
+from agentic_hooks.hooks.context_hook._path_mapper import PathMapper
+from agentic_hooks.hooks.context_hook._path_mapping import PathMapping
+from tests import payloads
 
 
 class TestContainerCheck:
-    @staticmethod
-    def test_sandbox_variable_means_container(
-        monkeypatch: pytest.MonkeyPatch,
+    def test_marker_file_means_inside(self, tmp_path: Path) -> None:
+        marker = tmp_path / "dockerenv"
+        marker.write_text("")
+        assert ContainerCheck(marker=marker).inside()
+
+    def test_sandbox_variable_means_inside(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("IS_SANDBOX", "1")
-        assert ContainerCheck.inside() is True
+        assert ContainerCheck(marker=tmp_path / "missing").inside()
 
-    @staticmethod
-    def test_host_without_markers_is_not_container(
-        monkeypatch: pytest.MonkeyPatch,
+    def test_neither_means_outside(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.delenv("IS_SANDBOX", raising=False)
-        with patch.object(
-            Path, Path.exists.__name__, autospec=True, return_value=False
-        ):
-            assert ContainerCheck.inside() is False
+        assert not ContainerCheck(marker=tmp_path / "missing").inside()
+
+
+class TestPathMapper:
+    def test_maps_a_host_path_to_the_same_path_under_the_root(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "a.py").write_text("")
+        prompt = "look at /home/me/project/src/a.py please"
+        assert PathMapper().mappings(prompt, tmp_path) == (
+            PathMapping("/home/me/project/src/a.py", str(tmp_path / "src" / "a.py")),
+        )
+
+    def test_trailing_sentence_dot_is_not_part_of_the_path(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "a.py").write_text("")
+        (mapping,) = PathMapper().mappings("see /x/a.py.", tmp_path)
+        assert mapping.host == "/x/a.py"
+
+    def test_duplicates_are_reported_once(self, tmp_path: Path) -> None:
+        (tmp_path / "a.py").write_text("")
+        assert len(PathMapper().mappings("/x/a.py and /x/a.py", tmp_path)) == 1
+
+    def test_paths_that_exist_on_this_machine_are_left_alone(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "a.py").write_text("")
+        existing = tmp_path.parent
+        assert PathMapper().mappings(f"see {existing}", tmp_path) == ()
+
+    def test_paths_under_the_root_are_left_alone(self, tmp_path: Path) -> None:
+        (tmp_path / "a.py").write_text("")
+        prompt = f"see {tmp_path} and {tmp_path / 'a.py'}"
+        assert PathMapper().mappings(prompt, tmp_path) == ()
+
+    def test_paths_with_no_counterpart_are_left_alone(self, tmp_path: Path) -> None:
+        assert PathMapper().mappings("see /x/missing.py", tmp_path) == ()
+
+    def test_relative_paths_are_not_mapped(self, tmp_path: Path) -> None:
+        (tmp_path / "a.py").write_text("")
+        assert PathMapper().mappings("see ./a.py and a.py", tmp_path) == ()
+
+    def test_unreadable_path_counts_as_missing(self, tmp_path: Path) -> None:
+        too_long = "/x/" + "a" * 5000
+        assert PathMapper().mappings(too_long, tmp_path) == ()
 
 
 class TestContextHook:
-    @staticmethod
-    def test_injects_container_path_for_a_host_path(
+    @pytest.fixture
+    def inside_container(self, tmp_path: Path) -> ContainerCheck:
+        marker = tmp_path / "dockerenv"
+        marker.write_text("")
+        return ContainerCheck(marker=marker)
+
+    async def test_emits_the_mapping_as_additional_context(
+        self,
         tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
+        inside_container: ContainerCheck,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
         (tmp_path / "src").mkdir()
-        (tmp_path / "src" / "a.py").write_text("x")
-        stream = io.StringIO('{"prompt": "fix /home/dev/proj/src/a.py"}')
-        with _inside_container():
-            assert ContextHook.run(stream) == 0
-        output = json.loads(capsys.readouterr().out)
-        context = output["hookSpecificOutput"]["additionalContext"]
-        assert "/home/dev/proj/src/a.py -> " in context
-        assert output["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit"
-
-    @staticmethod
-    def test_no_output_when_no_path_needs_mapping(
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
-        with _inside_container():
-            assert ContextHook.run(io.StringIO('{"prompt": "hi"}')) == 0
-        assert capsys.readouterr().out == ""
-
-    @staticmethod
-    def test_no_output_on_the_host(
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
-        (tmp_path / "a.py").write_text("x")
-        with patch.object(
-            ContainerCheck, ContainerCheck.inside.__name__, autospec=True,
-            return_value=False,
-        ):
-            ContextHook.run(io.StringIO('{"prompt": "/home/dev/a.py"}'))
-        assert capsys.readouterr().out == ""
-
-
-class TestTranslateHostPathsEntrypoint:
-    @staticmethod
-    def test_runs_the_hook_from_stdin(
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
-        (tmp_path / "a.py").write_text("x")
-        monkeypatch.setattr(
-            sys, "stdin", io.StringIO('{"prompt": "/home/dev/a.py"}')
+        (tmp_path / "src" / "a.py").write_text("")
+        hook = ContextHook(root=tmp_path, container_check=inside_container)
+        code = await hook.run(payloads.prompt("fix /home/me/p/src/a.py"))
+        assert code == ClaudeExitCode.SUCCESS
+        output = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+        assert output["hookEventName"] == "UserPromptSubmit"
+        assert (
+            f"/home/me/p/src/a.py -> {tmp_path / 'src' / 'a.py'}"
+            in output["additionalContext"]
         )
-        with _inside_container(), pytest.raises(SystemExit) as exit_info:
-            runpy.run_path(str(_SCRIPT), run_name="__main__")
-        assert exit_info.value.code == 0
-        assert "/home/dev/a.py -> " in capsys.readouterr().out
 
+    async def test_silent_when_nothing_maps(
+        self,
+        tmp_path: Path,
+        inside_container: ContainerCheck,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        hook = ContextHook(root=tmp_path, container_check=inside_container)
+        assert await hook.run(payloads.prompt("hello")) == ClaudeExitCode.SUCCESS
+        assert capsys.readouterr().out == ""
 
-class TestTranslateHostPathsImport:
-    @staticmethod
-    def test_importing_the_module_does_not_run_the_hook(
+    async def test_silent_outside_the_container(
+        self,
+        tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        monkeypatch.setattr(sys, "stdin", io.StringIO('{"prompt": "/home/dev/a.py"}'))
-        with _inside_container():
-            runpy.run_path(str(_SCRIPT), run_name="imported")
+        monkeypatch.delenv("IS_SANDBOX", raising=False)
+        (tmp_path / "a.py").write_text("")
+        outside = ContainerCheck(marker=tmp_path / "missing")
+        hook = ContextHook(root=tmp_path, container_check=outside)
+        await hook.run(payloads.prompt("see /x/a.py"))
         assert capsys.readouterr().out == ""
+
+    async def test_other_events_are_ignored(
+        self, tmp_path: Path, inside_container: ContainerCheck
+    ) -> None:
+        hook = ContextHook(root=tmp_path, container_check=inside_container)
+        assert await hook.run(payloads.stop()) == ClaudeExitCode.SUCCESS
+
+    def test_root_defaults_to_the_environment(self, tmp_path: Path) -> None:
+        assert ContextHook().root == tmp_path

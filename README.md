@@ -1,6 +1,10 @@
 # agentic-hooks
 
-Shared Claude Code hooks: edit guard by session role, Stop-time verification (pre-commit, unit tests), notification sounds, and a `UserPromptSubmit` hook that maps host paths pasted into a prompt to their container paths when running in a devcontainer (`$CLAUDE_PROJECT_DIR`, default `/workspace`). This repository is a single-plugin Claude Code marketplace. Each project that wants these shared settings mounts it as a git submodule under `.claude/shared/hooks` and enables the plugin in its `.claude/settings.json`, so the same content is available in every project without copying files. Project-specific hooks stay in the project's own `.claude/` directory; only content that applies to all projects belongs here.
+Shared Claude Code hooks: an edit guard by session role, DTO and public-class checks on edits, Stop-time verification (pre-commit, pytest, unit tests, DTO and branded-action review), notification sounds, and a `UserPromptSubmit` hook that maps host paths pasted into a prompt to their container paths when running in a devcontainer.
+
+This repository is a single-plugin Claude Code marketplace. Each project that wants these shared settings mounts it as a git submodule under `.claude/shared/hooks` and enables the plugin in its `.claude/settings.json`, so the same content is available in every project without copying files. Project-specific hooks stay in the project's own `.claude/` directory; only content that applies to all projects belongs here.
+
+## Install
 
 Install from GitHub with a marketplace add and install:
 
@@ -20,19 +24,186 @@ git submodule add -b main git@github.com:Tesla2000/agentic-hooks.git .claude/sha
 "enabledPlugins": {"agentic-hooks@agentic-hooks": true}
 ```
 
+After changing this repository, bump `version` in `.claude-plugin/plugin.json` and run `claude plugin marketplace update agentic-hooks` so the plugin cache picks up the change.
+
+## How it is wired
+
+`hooks/hooks.json` registers one command per Claude Code event. Each command runs:
+
+```
+uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra typesafe python -m agentic_hooks --hooks "<json>"
+```
+
+The `<json>` is a list of hook configs. It comes from an environment variable when one is set, and otherwise from the file in `hooks/configs/`:
+
+| Event and matcher | Environment override | Default config |
+| --- | --- | --- |
+| `Notification` | `AGENTIC_HOOKS_NOTIFICATION` | `hooks/configs/notifier.json` |
+| `PreToolUse` on `AskUserQuestion` | `AGENTIC_HOOKS_PRE_TOOL_USE_ASK_USER_QUESTION` | `hooks/configs/notifier.json` |
+| `PreToolUse` on `Edit\|Write\|MultiEdit\|NotebookEdit` (timeout 180 s) | `AGENTIC_HOOKS_PRE_TOOL_USE_EDIT` | `hooks/configs/pre_tool_use_edit.json` |
+| `PostToolUse` on `ExitPlanMode` | `AGENTIC_HOOKS_POST_TOOL_USE_EXIT_PLAN_MODE` | `hooks/configs/notifier.json` |
+| `UserPromptSubmit` | `AGENTIC_HOOKS_USER_PROMPT_SUBMIT` | `hooks/configs/user_prompt_submit.json` |
+| `Stop` (timeout 1800 s) | `AGENTIC_HOOKS_STOP` | `hooks/configs/stop.json` |
+
+The configs are plain JSON, so you can read them as examples. Every hook config has a `type` (one of the names in [Hooks](#hooks)); other keys set that hook's fields. Within one event the hooks run in order, and the result is the most severe exit code (`0` success, `1` non-blocking error, `2` blocking error).
+
+### Optional packages
+
+The plugin installs only the `typesafe` extra. A classifier or cache whose package is missing is not offered, and asking for it fails with an error that names the package. To use another one, add its extra to the commands in `hooks/hooks.json`, or run the hooks with `--all-extras` when developing:
+
+| Extra | Package | Enables |
+| --- | --- | --- |
+| `typesafe` | `typesafe-sdk` | classifier `jev` (default) |
+| `openai` | `openai` | classifier `openai` |
+| `litellm` | `litellm` | classifier `litellm` |
+| `mysql` | `pymysql` | cache `mysql` |
+
+`sqlite` (cache, default) uses the standard library and needs no extra.
+
+## Hooks
+
+Every hook is configured by a JSON object whose `type` names the hook. The table lists them by the event they run on. Each hook has its own section below, with an example config.
+
+| Hook (`type`) | Event | What it does |
+| --- | --- | --- |
+| [`out_of_scope_edits_preventer`](#out_of_scope_edits_preventer) | PreToolUse, edits | Blocks edits outside the folders the session role may change |
+| [`notifier`](#notifier) | Notification, Stop, AskUserQuestion, ExitPlanMode | Plays a short chime |
+| [`context_hook`](#context_hook) | UserPromptSubmit | Maps host paths in the prompt to container paths |
+| [`public_class_hook`](#public_class_hook) | PreToolUse, edits | Blocks a module with more public classes than allowed |
+| [`pre_edit_dto_hook`](#pre_edit_dto_hook) | PreToolUse, edits | Blocks a DTO with methods, or a validator that should be type hints |
+| [`precommit_gate`](#precommit_gate) | Stop | Runs pre-commit on the changed files |
+| [`stop_pytest_hook`](#stop_pytest_hook) | Stop | Runs the pytest suite |
+| [`unit_test_gate`](#unit_test_gate) | Stop | Runs the unit tests in implementation sessions |
+| [`stop_dto_hook`](#stop_dto_hook) | Stop | The DTO check on every changed Python file |
+| [`stop_branded_actions_hook`](#stop_branded_actions_hook) | Stop | Reviews the branded type guard pattern of changed action classes |
+| [`parallel_runner_hook`](#parallel_runner_hook) | any | Runs child hooks at the same time |
+
+Gates. `precommit_gate`, `stop_pytest_hook`, `unit_test_gate`, `stop_dto_hook` and `stop_branded_actions_hook` are Stop gates. While a gate fails it blocks the stop (exit code 2) and feeds the failure back, with a note to ask the user through `AskUserQuestion` if Claude cannot fix it. After 5 failures in a row (`max_failures`) the gate lets the stop happen, with a message that the issues were not fixed, so a session cannot loop forever. Each gate keeps its failure count in the system temp directory.
+
+Edit checks. The edit hooks read the file as it will be after the edit. They skip anything that is not a `.py` file (`suffixes`) and anything under `tests/` (`exclusions`).
+
+Classifiers and caches. The DTO and branded-action hooks ask a classifier a question about each class or action, and cache the answer. Their `classifier` and `cache` keys choose the implementation:
+
+- `classifier`: `{"type": "jev"}` (default, TypeSafe `system_one`, reads `TYPESAFE_API_KEY`), `{"type": "openai", "model": ..., "api_key": ..., "base_url": ...}`, or `{"type": "litellm", "model": ..., "api_key": ..., "base_url": ...}`. For `openai` and `litellm`, a `True` answer counts as probability 1.0 and `False` as 0.0.
+- `cache`: `{"type": "sqlite"}` (default, `$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`; set `connector.path` to change it), or `{"type": "mysql", "connector": {...}}`. The MySQL connector reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` and `MYSQL_CONNECT_TIMEOUT` when the config does not set them, and the database must exist.
+
+A cache entry is keyed by the normalized source of the file and by a namespace that names the question (for example `ClassCriteria:<instruction>`). The namespace does not name the classifier or its model, so switching classifier on the same cache file returns the old answers. Use a different SQLite path or MySQL database when you switch.
+
+### out_of_scope_edits_preventer
+
+PreToolUse on `Edit`, `Write`, `MultiEdit` and `NotebookEdit`. The role comes from the session title (the `custom-title` entry in the transcript). The rules are:
+
+- `implementation` may not change files under `tests/`. Tests are the spec.
+- `test-tdd` may change files only under `tests/unit/`.
+- `test` may change files only under `tests/`.
+
+Files under `.claude/` are always allowed, and a session with no recognised role is not restricted. A blocked edit writes the reason to stderr and exits with code 2.
+
+```json
+{"type": "out_of_scope_edits_preventer"}
+```
+
+### notifier
+
+Plays a short chime through `pacat` (PulseAudio). It runs on Notification, on `AskUserQuestion`, after `ExitPlanMode`, and on Stop. A Stop with background tasks still running stays silent, because the session is waiting, not finished. Fields: `rate`, `vol`, `fade`, `amplitude`, `note_share`, and `score`, a list of `[frequency_hz, seconds]` notes.
+
+```json
+{"type": "notifier", "vol": 0.2}
+```
+
+### context_hook
+
+UserPromptSubmit. When Claude runs inside a container (a `/.dockerenv` file, or `IS_SANDBOX` set), it adds context that maps the host paths in the prompt to container paths under `root`. `root` defaults to `$CLAUDE_PROJECT_DIR`, or `/workspace`.
+
+```json
+{"type": "context_hook"}
+```
+
+### public_class_hook
+
+PreToolUse on edits, for `.py` files outside `tests/`. It blocks an edit that leaves a module with more public classes than `max_public_classes` (default 1). Classes whose names start with an underscore do not count. The message says to put each extra class in its own module.
+
+```json
+{"type": "public_class_hook", "max_public_classes": 1}
+```
+
+### pre_edit_dto_hook
+
+PreToolUse on edits. It checks the edited file with the DTO method check (see [Code-shape checks](#code-shape-checks)) and blocks the edit when there is a finding. It takes `classifier` and `cache` keys.
+
+```json
+{"type": "pre_edit_dto_hook", "classifier": {"type": "jev"}, "cache": {"type": "sqlite"}}
+```
+
+### precommit_gate
+
+Stop gate. It runs `uv run pre-commit run --files <changed files>` (`command`, with the files appended, and `config` as `.pre-commit-config.yaml`). The changed files are the tracked files that differ from `HEAD`, staged or not, plus untracked files that are not ignored. It skips when nothing changed, when the project has no pre-commit config, or when `uv` is not installed. It fails the gate when git cannot list the changed files.
+
+```json
+{"type": "precommit_gate", "max_failures": 3}
+```
+
+### stop_pytest_hook
+
+Stop gate. It runs the project's test suite, `uv run pytest -q` by default (`command`). It skips when `uv` is not installed. The tail of the failing output goes back to Claude.
+
+```json
+{"type": "stop_pytest_hook", "command": ["uv", "run", "pytest", "-q", "-x"]}
+```
+
+### unit_test_gate
+
+Stop gate for implementation sessions only. It runs `uv run pytest tests/unit -q -x`. Other roles, and projects without a `tests/unit` directory (`tests_dir`), are skipped.
+
+```json
+{"type": "unit_test_gate", "tests_dir": "tests/unit"}
+```
+
+### stop_dto_hook
+
+Stop gate. It runs the DTO check on every changed Python file and sends them to the classifier in one batch. A file with a finding blocks the stop. A missing API key, an API error or an invalid answer blocks as well, so the check fails closed. It takes `classifier` and `cache` keys.
+
+```json
+{"type": "stop_dto_hook", "classifier": {"type": "jev"}, "cache": {"type": "sqlite"}}
+```
+
+### stop_branded_actions_hook
+
+Stop gate. It reviews the action classes (classes that define `can_be_performed` and `perform`) in the changed files for the branded type guard pattern. AST checks block a `TypeIs`, a `perform` parameter that differs from the `TypeGuard` type, a public brand, a class brand without `__: Never`, a brand that is constructed or cast, and a brand shared by two actions. A private `NewType` brand is accepted. The classifier then gives a probability for each of `redundant_check` (perform re-checks or falls back), `incomplete_check` (perform relies on something the check misses) and `unbranded`. A probability at or above that rule's threshold blocks. It takes `classifier` and `cache` keys.
+
+```json
+{"type": "stop_branded_actions_hook", "classifier": {"type": "jev"}}
+```
+
+### parallel_runner_hook
+
+Runs the `hooks` list at the same time. Every child runs to completion even if another fails, and a failing child counts as a blocking error. The result is the most severe exit code of the children. The shipped `stop.json` uses it to run the notifier and the gates in parallel.
+
+```json
+{"type": "parallel_runner_hook", "hooks": [{"type": "notifier"}, {"type": "stop_pytest_hook"}]}
+```
+
 ## Code-shape checks
 
-- `check_public_classes.py` (PreToolUse on `Edit|Write|MultiEdit`) blocks an edit that leaves a module with more than one public class.
-- `pre_edit_dto_methods.py` (PreToolUse) and `stop_dto_methods.py` (Stop) run `review_checker.py`. It blocks two things: a data class (DTO) that defines methods, and a `@model_validator` that Jev says could be written as type hints instead (a `Literal` or union, an `Annotated` constraint, or a narrower subclass). A validator that needs runtime logic passes. Jev (TypeSafe `system_one`, `TYPESAFE_API_KEY`) answers every item in one call per run; the stop hook batches all changed files into that call. A missing key, an API error or an invalid answer blocks, so the check fails closed. Verdicts are cached per item in `$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`, keyed by the normalized source and the classifier revision.
-- `stop_branded_actions.py` (Stop) runs `branded_review_checker.py` on changed files with an action class (one that defines `can_be_performed` and `perform`). It checks the branded type guard pattern of the `branded-typeguard-actions` skill. AST checks block `TypeIs`, a `perform` parameter that differs from the `TypeGuard` type, a brand that is public, a class brand without `__: Never`, constructed, cast or shared by two actions (a private `NewType` brand is accepted). Jev (one `system_one` call per run) answers one verdict per action: `sound`, `redundant_check` (perform re-checks or falls back), `incomplete_check` (perform relies on something the check misses) or `unbranded`. It reuses the cache of the DTO check, a missing key or invalid answer blocks, and verdicts are keyed by the action source and the revision in `branded_jev_review.py`.
+- `public_class_hook` (PreToolUse, edits) blocks an edit that leaves a module with more than one public class.
+- `pre_edit_dto_hook` (PreToolUse, edits) and `stop_dto_hook` (Stop) run the DTO method check. It blocks a data class (DTO) that defines methods, and a `@model_validator` that the classifier says could be written as type hints (a `Literal` or union, an `Annotated` constraint, or a narrower subclass). A validator that needs runtime logic passes. Jev answers every item in one call per run, and the stop hook batches all changed files into that call.
+- `stop_branded_actions_hook` (Stop) runs the branded-action review described above. It reuses the cache of the DTO check.
 - Files under `tests/` are exempt from these checks.
 
-## Stop-time verification
+## Writing your own hook, cache or classifier
 
-When Claude tries to finish its turn, these Stop hooks run checks and block the stop (exit code 2, with the tail of the output) until the checks pass. After 5 failed attempts in a row a gate lets Claude stop and tells it to report the failure to the user. The full output of the last failure is saved to `$TMPDIR/claude-<gate>-<session>.log`.
+The built-in factories match on a fixed set of types, so a new type is added by a subclass of the factory. `tests/test_custom_components.py` shows the whole pattern: a user cache, classifier and hook, a `HooksRunner` subclass with its own hook factory, and a `CacheFactory` and `ClassifierFactory` subclass that adds the new types. The hooks and the check suite pass only the `classifier` and `cache` configs down, so a custom type reaches a built-in hook through the checker's `cache_factory` and `classifier_factory` fields, or as an instance.
 
-- `record_edit.py` (PostToolUse on `Edit|Write|MultiEdit|NotebookEdit`) records each edited file in `$TMPDIR/claude-edited-<session>.txt`.
-- `stop_precommit.py` runs `uv run pre-commit run --files <edited files>`. It skips when nothing was edited, the project has no `.pre-commit-config.yaml`, or `uv` is not installed. The edit list is cleared once pre-commit passes.
-- `stop_unit_tests.py` runs `uv run pytest tests/unit -q -x`, only in sessions whose title starts with `implementation`. It skips when the project has no `tests/unit` directory.
+## Development
 
-After changing this repository, bump `version` in `.claude-plugin/plugin.json` and run `claude plugin marketplace update agentic-hooks` so the plugin cache picks up the change.
+```bash
+uv sync --all-extras
+uv run pytest --cov          # 100% line and branch coverage is required
+uv run pre-commit run --all-files
+```
+
+Continuous integration (`.github/workflows/`) runs the tests with coverage, the pre-commit checks, and `tests/test_readme.py` on its own. `test_readme.py` fails when a hook type has no section here, when a section names a hook that does not exist, when a section's example config does not build, or when a hook used in `hooks/configs/` is not documented. Add the section in the same change as the hook.
+
+## License
+
+See [LICENSE](LICENSE).

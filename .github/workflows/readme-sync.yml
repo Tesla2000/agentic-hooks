@@ -1,0 +1,51 @@
+name: README matches hooks
+
+# A separate check so a README that drifts from the hooks fails under its own name.
+# tests.yml runs the same test as part of the full suite.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "README.md"
+      - "agentic_hooks/**"
+      - "hooks/**"
+      - "tests/test_readme.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/readme-sync.yml"
+  pull_request:
+    paths:
+      - "README.md"
+      - "agentic_hooks/**"
+      - "hooks/**"
+      - "tests/test_readme.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/readme-sync.yml"
+
+jobs:
+  readme-sync:
+    name: Every hook is documented and its example builds
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch git dependencies over HTTPS
+        # claude-code-payloads pulls submodules over git@github.com:, which needs an SSH key.
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies with every optional extra
+        run: uv sync --all-extras
+
+      - name: Check README against the hooks
+        run: uv run pytest tests/test_readme.py -q -p no:cacheprovider

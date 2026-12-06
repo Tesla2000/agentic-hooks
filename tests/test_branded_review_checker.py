@@ -1,14 +1,15 @@
-import sqlite3
-from pathlib import Path
-from unittest.mock import patch
-
-from action_verdict import ActionVerdict
-from branded_jev_review import BrandedJevReview
-from branded_review_checker import BrandedReviewChecker
-from cache_connector import CacheConnector
-from check_cache import CheckCache
-from jev_failure import JevFailure
-from review_entry import ReviewFile
+from agentic_hooks.classifier import ClassificationFailure, SourceFile
+from agentic_hooks.classifier._jev import JevClassifier
+from agentic_hooks.classifier.cache.sqlite import SqliteCache
+from agentic_hooks.hooks.stop_typeguard_actions._action_rule import ActionRule
+from agentic_hooks.hooks.stop_typeguard_actions._action_verdicts import (
+    ActionCriteria,
+    ActionVerdicts,
+)
+from agentic_hooks.hooks.stop_typeguard_actions._branded_review_checker import (
+    BrandedReviewChecker,
+)
+from tests.fakes import FakeClassifier
 
 _GOOD = (
     "class _SchedulableAccount(AccountProtocol):\n    __: Never\n\n"
@@ -18,139 +19,129 @@ _GOOD = (
     "    def perform(self, account: _SchedulableAccount)"
     " -> AccountProtocol:\n        return account\n"
 )
-_BAD_GUARD = _GOOD.replace("TypeGuard", "TypeIs")
-_NO_ACTION = "class Resources:\n    wood: int\n"
+_FILE = SourceFile("actions.py", _GOOD)
+_NO_ACTION = SourceFile("plain.py", "class Resources:\n    wood: int\n")
 
 
-def _checker(path: Path | None = None) -> BrandedReviewChecker:
-    if path is None:
-        return BrandedReviewChecker(cache=CheckCache(connection=None))
-    connection = CacheConnector.connect(path)
-    assert isinstance(connection, sqlite3.Connection)
-    return BrandedReviewChecker(cache=CheckCache(connection=connection))
-
-
-def _files(source: str) -> tuple[ReviewFile, ...]:
-    return (ReviewFile(label="actions.py", source=source),)
-
-
-def _patched(answers: object):  # noqa: ANN201
-    return patch.object(
-        BrandedJevReview,
-        BrandedJevReview.classify.__name__,
-        autospec=True,
-        return_value=answers,
+def _verdicts(
+    redundant: float = 0.0, incomplete: float = 0.0, unbranded: float = 0.0
+) -> ActionVerdicts:
+    return ActionVerdicts(
+        redundant_check=redundant, incomplete_check=incomplete, unbranded=unbranded
     )
 
 
-class TestBrandedVerdicts:
-    @staticmethod
-    def test_sound_action_passes() -> None:
-        with _patched((ActionVerdict.sound,)):
-            assert _checker().check(_files(_GOOD)) == ""
-
-    @staticmethod
-    def test_file_without_actions_never_calls_jev() -> None:
-        with _patched(()) as classify:
-            assert _checker().check(_files(_NO_ACTION)) == ""
-        classify.assert_not_called()
-
-    @staticmethod
-    def test_unparsable_file_is_ignored() -> None:
-        with _patched(()) as classify:
-            assert _checker().check(_files("def (:\n")) == ""
-        classify.assert_not_called()
-
-    @staticmethod
-    def test_redundant_check_is_reported() -> None:
-        with _patched((ActionVerdict.redundant_check,)):
-            message = _checker().check(_files(_GOOD))
-        assert "actions.py:4 _Schedule: perform re-checks" in message
-        assert "branded-typeguard-actions" in message
-
-    @staticmethod
-    def test_incomplete_check_is_reported() -> None:
-        with _patched((ActionVerdict.incomplete_check,)):
-            message = _checker().check(_files(_GOOD))
-        assert "move that check into can_be_performed" in message
-
-    @staticmethod
-    def test_unbranded_is_reported() -> None:
-        with _patched((ActionVerdict.unbranded,)):
-            message = _checker().check(_files(_GOOD))
-        assert "narrow to a private brand" in message
-
-    @staticmethod
-    def test_mechanical_problem_is_reported_even_when_sound() -> None:
-        with _patched((ActionVerdict.sound,)):
-            message = _checker().check(_files(_BAD_GUARD))
-        assert "actions.py:4 _Schedule: can_be_performed returns TypeIs" in message
-
-    @staticmethod
-    def test_mechanical_and_jev_reasons_are_both_listed() -> None:
-        with _patched((ActionVerdict.unbranded,)):
-            message = _checker().check(_files(_BAD_GUARD))
-        assert message.count("actions.py:4 _Schedule:") == 2
+def _checker(verdicts: ActionVerdicts) -> BrandedReviewChecker:
+    return BrandedReviewChecker(classifier=FakeClassifier(verdicts))
 
 
-class TestBrandedFailures:
-    @staticmethod
-    def test_jev_failure_blocks_closed() -> None:
-        with _patched(JevFailure(reason="no key")):
-            message = _checker().check(_files(_GOOD))
-        assert "could not get a usable answer from Jev" in message
-        assert "no key" in message
-
-    @staticmethod
-    def test_missing_answer_blocks_closed() -> None:
-        with _patched((None,)):
-            message = _checker().check(_files(_GOOD))
-        assert "no valid answer for every action" in message
-
-    @staticmethod
-    def test_unknown_verdict_blocks_closed() -> None:
-        with _patched(("maybe",)):
-            message = _checker().check(_files(_GOOD))
-        assert "no valid answer for every action" in message
+async def test_a_sound_action_passes() -> None:
+    assert await _checker(_verdicts()).check((_FILE,)) == ""
 
 
-class TestBrandedCache:
-    @staticmethod
-    def test_verdict_is_cached_for_unchanged_source(tmp_path: Path) -> None:
-        checker = _checker(tmp_path / "cache.sqlite3")
-        with _patched((ActionVerdict.redundant_check,)) as classify:
-            first = checker.check(_files(_GOOD))
-            second = checker.check(_files(_GOOD))
-        assert first == second
-        assert classify.call_count == 1
+async def test_files_without_actions_never_reach_the_classifier() -> None:
+    classifier = FakeClassifier(_verdicts(1, 1, 1))
+    checker = BrandedReviewChecker(classifier=classifier)
+    assert await checker.check((_NO_ACTION,)) == ""
+    assert classifier.seen == []
 
-    @staticmethod
-    def test_changed_source_asks_jev_again(tmp_path: Path) -> None:
-        checker = _checker(tmp_path / "cache.sqlite3")
-        with _patched((ActionVerdict.sound,)) as classify:
-            checker.check(_files(_GOOD))
-            checker.check(_files(_GOOD.replace("return True", "return False")))
-        assert classify.call_count == 2
 
-    @staticmethod
-    def test_failed_answers_are_not_cached(tmp_path: Path) -> None:
-        checker = _checker(tmp_path / "cache.sqlite3")
-        with _patched(JevFailure(reason="down")):
-            checker.check(_files(_GOOD))
-        with _patched((ActionVerdict.sound,)) as classify:
-            assert checker.check(_files(_GOOD)) == ""
-        assert classify.call_count == 1
+async def test_the_classifier_is_asked_about_the_action_and_its_brand() -> None:
+    classifier = FakeClassifier(_verdicts())
+    await BrandedReviewChecker(classifier=classifier).check((_FILE,))
+    assert (
+        "Is there a problem with how perform relies on that check?"
+        in (classifier.instructions[0])
+    )
+    assert "class _SchedulableAccount" in classifier.seen[0].source
 
-    @staticmethod
-    def test_corrupt_cache_value_is_ignored(tmp_path: Path) -> None:
-        path = tmp_path / "cache.sqlite3"
-        checker = _checker(path)
-        with _patched((ActionVerdict.sound,)):
-            checker.check(_files(_GOOD))
-        connection = sqlite3.connect(path)
-        connection.execute("UPDATE checks SET value = 'garbage'")
-        connection.commit()
-        connection.close()
-        with _patched((ActionVerdict.sound,)) as classify:
-            checker.check(_files(_GOOD))
-        assert classify.call_count == 1
+
+async def test_a_redundant_check_is_reported() -> None:
+    message = await _checker(_verdicts(redundant=0.9)).check((_FILE,))
+    assert message.startswith(
+        "Blocked: these actions break the branded type guard pattern"
+    )
+    assert "actions.py:4 _Schedule: perform re-checks" in message
+    assert "branded-typeguard-actions" in message
+
+
+async def test_an_incomplete_check_is_reported() -> None:
+    message = await _checker(_verdicts(incomplete=0.9)).check((_FILE,))
+    assert "move that check into can_be_performed" in message
+
+
+async def test_an_unbranded_guard_is_reported() -> None:
+    message = await _checker(_verdicts(unbranded=0.9)).check((_FILE,))
+    assert "narrow to a private brand" in message
+
+
+async def test_verdicts_below_their_thresholds_pass() -> None:
+    assert await _checker(_verdicts(0.4, 0.4, 0.4)).check((_FILE,)) == ""
+
+
+async def test_the_threshold_itself_is_flagged() -> None:
+    assert await _checker(_verdicts(incomplete=0.5)).check((_FILE,)) != ""
+
+
+async def test_only_the_first_verdict_over_its_threshold_is_reported() -> None:
+    message = await _checker(_verdicts(1, 1, 1)).check((_FILE,))
+    assert message.count("_Schedule:") == 1
+    assert "perform relies on something can_be_performed does not check" in message
+
+
+async def test_redundant_outranks_unbranded() -> None:
+    message = await _checker(_verdicts(redundant=0.9, unbranded=0.9)).check((_FILE,))
+    assert "re-checks or falls back" in message
+    assert "narrow to a private brand" not in message
+
+
+async def test_each_rule_has_its_own_threshold() -> None:
+    checker = BrandedReviewChecker(
+        classifier=FakeClassifier(_verdicts(incomplete=0.6, unbranded=0.6)),
+        incomplete_check=ActionRule(line="incomplete", threshold=0.9),
+        unbranded=ActionRule(line="unbranded", threshold=0.6),
+    )
+    message = await checker.check((_FILE,))
+    assert message.endswith("_Schedule: unbranded\n")
+
+
+async def test_mechanical_problems_are_reported_with_the_verdict() -> None:
+    source = _FILE.source.replace("TypeGuard", "TypeIs")
+    checker = _checker(_verdicts(redundant=0.9))
+    message = await checker.check((SourceFile("actions.py", source),))
+    assert "_Schedule: can_be_performed returns TypeIs" in message
+    assert "_Schedule: perform re-checks" in message
+
+
+async def test_mechanical_problems_are_reported_without_a_verdict() -> None:
+    source = _FILE.source.replace("TypeGuard", "TypeIs")
+    message = await _checker(_verdicts()).check((SourceFile("actions.py", source),))
+    assert message.count("\n  ") == 1
+    assert "can_be_performed returns TypeIs" in message
+
+
+async def test_a_classifier_failure_fails_closed() -> None:
+    checker = BrandedReviewChecker(
+        classifier=FakeClassifier(ClassificationFailure(reason="Jev is down"))
+    )
+    message = await checker.check((_FILE,))
+    assert "(Jev is down)" in message
+    assert "branded type guard pattern check" in message
+    assert "fails closed" in message
+
+
+def test_the_default_classifier_is_jev_with_a_cache() -> None:
+    classifier = BrandedReviewChecker().classifier
+    assert isinstance(classifier, JevClassifier)
+    assert isinstance(classifier.cache, SqliteCache)
+    assert classifier.cache.namespace.startswith("ActionCriteria:")
+
+
+def test_action_verdicts_are_three_independent_probabilities() -> None:
+    assert list(ActionVerdicts.model_fields) == [
+        "redundant_check",
+        "incomplete_check",
+        "unbranded",
+    ]
+    assert ActionCriteria().get_model() is ActionVerdicts
+    assert _verdicts(1, 1, 1).unbranded == 1

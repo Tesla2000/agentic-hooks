@@ -1,0 +1,11 @@
+[
+  {
+    "type": "out_of_scope_edits_preventer"
+  },
+  {
+    "type": "public_class_hook"
+  },
+  {
+    "type": "pre_edit_dto_hook"
+  }
+]

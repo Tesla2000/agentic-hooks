@@ -1,0 +1,21 @@
+from enum import Enum
+from importlib.util import find_spec
+from typing import Self
+
+
+class CacheType(str, Enum):
+    SQLITE = "sqlite"
+    MYSQL = "mysql"
+
+    @property
+    def package(self) -> str:
+        """The package this cache needs."""
+        return _PACKAGES[self]
+
+    @classmethod
+    def installed(cls) -> tuple[Self, ...]:
+        """The caches whose package is installed."""
+        return tuple(type_ for type_ in cls if find_spec(type_.package) is not None)
+
+
+_PACKAGES = {CacheType.SQLITE: "sqlite3", CacheType.MYSQL: "pymysql"}

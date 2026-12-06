@@ -1,25 +1,21 @@
-import ast
-
-from source_normalizer import SourceNormalizer
+from agentic_hooks.classifier.cache._source_normalizer import SourceNormalizer
 
 
-class TestSourceNormalizer:
-    @staticmethod
-    def test_valid_source_parses_to_module() -> None:
-        assert isinstance(SourceNormalizer.parse("x = 1\n"), ast.Module)
+def test_formatting_and_comments_do_not_matter() -> None:
+    plain = "x = 1\n"
+    noisy = "x   =   1  # comment\n\n\n"
+    assert SourceNormalizer().normalize(noisy) == SourceNormalizer().normalize(plain)
 
-    @staticmethod
-    def test_syntax_error_is_returned_as_value() -> None:
-        assert isinstance(SourceNormalizer.parse("def ("), SyntaxError)
 
-    @staticmethod
-    def test_digest_is_stable_for_same_inputs() -> None:
-        assert SourceNormalizer.digest("m", "x") == SourceNormalizer.digest(
-            "m", "x"
-        )
+def test_different_code_stays_different() -> None:
+    assert SourceNormalizer().normalize("x = 1") != SourceNormalizer().normalize(
+        "x = 2"
+    )
 
-    @staticmethod
-    def test_digest_changes_with_model_label() -> None:
-        assert SourceNormalizer.digest("m1", "x") != SourceNormalizer.digest(
-            "m2", "x"
-        )
+
+def test_source_that_does_not_parse_is_returned_unchanged() -> None:
+    assert SourceNormalizer().normalize("class (:") == "class (:"
+
+
+def test_source_with_null_bytes_is_returned_unchanged() -> None:
+    assert SourceNormalizer().normalize("x = 1\0") == "x = 1\0"

@@ -1,0 +1,30 @@
+[
+  {
+    "type": "parallel_runner_hook",
+    "hooks": [
+      {
+        "type": "notifier"
+      },
+      {
+        "type": "precommit_gate"
+      },
+      {
+        "type": "stop_pytest_hook"
+      },
+      {
+        "type": "unit_test_gate"
+      }
+    ]
+  },
+  {
+    "type": "parallel_runner_hook",
+    "hooks": [
+      {
+        "type": "stop_dto_hook"
+      },
+      {
+        "type": "stop_branded_actions_hook"
+      }
+    ]
+  }
+]

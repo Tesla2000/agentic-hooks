@@ -1,0 +1,48 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pydantic-settings>=2"]
+# ///
+"""Stop hook: run the project's pytest suite before Claude stops.
+
+Skips when uv is not installed. While the suite fails, the stop is blocked and
+the tail of the output is fed back, through the shared StopGate retry limit.
+STOP_PYTEST__COMMAND is a JSON list, e.g. ["uv", "run", "pytest", "-q"].
+"""
+
+from typing import Literal
+
+from claude_code_payloads import HookPayload
+
+from agentic_hooks.claude_exit_code import ClaudeExitCode
+from agentic_hooks.hooks.stop_gate import StopGate
+
+
+class StopPytestHook(StopGate):
+    command: tuple[str, ...] = ("uv", "run", "pytest", "-q")
+    required_program: str = "uv"
+    passed: int = 0
+
+    @classmethod
+    def gate_name(cls) -> str:
+        return "pytest"
+
+    @classmethod
+    def title(cls) -> str:
+        return "pytest"
+
+    async def _run(
+        self, payload: HookPayload
+    ) -> Literal[ClaudeExitCode.SUCCESS, ClaudeExitCode.BLOCKING_ERROR]:
+        request = payload
+        output = self._failure_output()
+        if output:
+            return self.block(request.session_id, output)
+        return self.pass_gate(request.session_id)
+
+    def _failure_output(self) -> str:
+        if not self.runner.available(self.required_program):
+            return ""
+        result = self.runner.run(self.command, cwd=self.project)
+        if result is None or result.returncode == self.passed:
+            return ""
+        return result.output
