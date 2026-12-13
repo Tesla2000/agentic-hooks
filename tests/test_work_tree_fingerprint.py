@@ -59,3 +59,18 @@ def test_editing_a_nested_repository_changes_it(tmp_path: Path) -> None:
 
 def test_a_directory_that_is_not_a_repository_has_none(tmp_path: Path) -> None:
     assert WorkTreeFingerprint().compute(tmp_path) is None
+
+
+def test_a_nested_repository_without_commits_has_none(tmp_path: Path) -> None:
+    root = _repository(tmp_path / "repo")
+    (root / "empty").mkdir()
+    _git(root / "empty", "init", "-q")
+    assert WorkTreeFingerprint().compute(root) is None
+
+
+def test_an_unreadable_untracked_file_still_has_a_fingerprint(
+    tmp_path: Path,
+) -> None:
+    root = _repository(tmp_path / "repo")
+    (root / "dangling").symlink_to(root / "missing")
+    assert WorkTreeFingerprint().compute(root) is not None

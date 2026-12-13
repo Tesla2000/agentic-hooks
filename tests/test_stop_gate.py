@@ -234,3 +234,12 @@ async def test_outside_a_repository_the_gate_always_runs(tmp_path: Path) -> None
     await gate.run(payloads.stop())
     await gate.run(payloads.stop())
     assert len(gate.runs) == 2
+
+
+async def test_an_unwritable_state_directory_does_not_fail_the_gate(
+    tmp_path: Path,
+) -> None:
+    gate = _CountingGate(
+        project=_repository(tmp_path / "repo"), state_dir=tmp_path / "missing"
+    )
+    assert await gate.run(payloads.stop()) == ClaudeExitCode.SUCCESS
