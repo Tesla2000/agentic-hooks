@@ -11,3 +11,4 @@ class ActionReport(BaseModel):
     line: int
     source: str
     problems: tuple[str, ...] = ()
+    unbranded_ruled_out: bool = False

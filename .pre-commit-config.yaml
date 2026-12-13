@@ -29,9 +29,10 @@ repos:
           - pydantic-settings>=2
           - typesafe-sdk
           - openai
-          - litellm
-          - pymysql
-          - types-PyMySQL
+          - aiosqlite
+          - aiomysql
+          - psycopg
+          - nltk
           - claude-code-payloads @ git+https://github.com/Tesla2000/claude-code-payloads
         args: [ --strict, --config-file, pyproject.toml ]
         exclude: ^(tests/|scripts/|\.claude/)

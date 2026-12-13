@@ -1,3 +1,3 @@
-from ._stop_gate import StopGate
+from ._stop_gate import StopCheckpoint
 
-__all__ = ["StopGate"]
+__all__ = ["StopCheckpoint"]

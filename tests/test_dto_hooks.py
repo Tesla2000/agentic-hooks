@@ -15,8 +15,8 @@ from agentic_hooks.hooks.dto_method_check._dto_method_checker import DtoMethodCh
 from agentic_hooks.hooks.dto_method_check._validator_checker import ValidatorChecker
 from agentic_hooks.hooks.factory import HookFactory
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
-from agentic_hooks.hooks.stop_dto_methods import StopDtoHook
-from agentic_hooks.hooks.stop_typeguard_actions import StopTypeguardActionsHook
+from agentic_hooks.hooks.stop_dto_methods import DtoStopHook
+from agentic_hooks.hooks.stop_typeguard_actions import TypeguardActionsStopHook
 from agentic_hooks.hooks.stop_typeguard_actions._action_verdicts import ActionVerdicts
 from agentic_hooks.hooks.stop_typeguard_actions._branded_review_checker import (
     BrandedReviewChecker,
@@ -90,15 +90,15 @@ class TestPreEditDtoHook:
         assert checker.seen == []
 
 
-class TestStopDtoHook:
+class TestDtoStopHook:
     def test_names(self) -> None:
-        assert StopDtoHook.gate_name() == "dto-methods"
-        assert StopDtoHook.title() == "DTO check"
+        assert DtoStopHook.identify() == "dto-methods"
+        assert DtoStopHook.title() == "DTO check"
 
     async def test_checks_every_changed_readable_file(self, tmp_path: Path) -> None:
         project = _changed_project(tmp_path)
         checker = _Recorder()
-        hook = StopDtoHook(
+        hook = DtoStopHook(
             project=project, state_dir=tmp_path / "state", checker=checker
         )
         (tmp_path / "state").mkdir()
@@ -108,29 +108,29 @@ class TestStopDtoHook:
     async def test_a_report_blocks_the_stop(self, tmp_path: Path) -> None:
         project = _changed_project(tmp_path)
         (tmp_path / "state").mkdir()
-        hook = StopDtoHook(
+        hook = DtoStopHook(
             project=project,
             state_dir=tmp_path / "state",
             checker=_Recorder(message="Blocked: dto\n"),
         )
         assert await hook.run(payloads.stop()) == ClaudeExitCode.BLOCKING_ERROR
-        assert hook.log_path("s1").read_text() == "Blocked: dto\n"
+        assert hook.locate_log("s1").read_text() == "Blocked: dto\n"
 
     async def test_no_report_passes_the_gate(self, tmp_path: Path) -> None:
         project = _changed_project(tmp_path)
         (tmp_path / "state").mkdir()
-        hook = StopDtoHook(
+        hook = DtoStopHook(
             project=project, state_dir=tmp_path / "state", checker=_Recorder()
         )
-        hook.counter_path("s1").write_text("2")
+        hook.locate_counter("s1").write_text("2")
         assert await hook.run(payloads.stop()) == ClaudeExitCode.SUCCESS
-        assert not hook.counter_path("s1").exists()
+        assert not hook.locate_counter("s1").exists()
 
 
-class TestStopTypeguardActionsHook:
+class TestTypeguardActionsStopHook:
     def test_names(self) -> None:
-        assert StopTypeguardActionsHook.gate_name() == "branded-actions"
-        assert StopTypeguardActionsHook.title() == "Branded action check"
+        assert TypeguardActionsStopHook.identify() == "branded-actions"
+        assert TypeguardActionsStopHook.title() == "Branded action check"
 
     async def test_a_reported_action_blocks_the_stop(self, tmp_path: Path) -> None:
         _git(tmp_path, "init", "-q")
@@ -145,17 +145,17 @@ class TestStopTypeguardActionsHook:
                 ActionVerdicts(redundant_check=0, incomplete_check=0, unbranded=0)
             )
         )
-        hook = StopTypeguardActionsHook(
+        hook = TypeguardActionsStopHook(
             project=tmp_path, state_dir=tmp_path / "state", checker=checker
         )
         assert await hook.run(payloads.stop()) == ClaudeExitCode.BLOCKING_ERROR
-        assert "must return TypeGuard" in hook.log_path("s1").read_text()
+        assert "must return TypeGuard" in hook.locate_log("s1").read_text()
 
     async def test_no_actions_pass_the_gate(self, tmp_path: Path) -> None:
         _git(tmp_path, "init", "-q")
         (tmp_path / "state").mkdir()
         (tmp_path / "plain.py").write_text("x = 1\n")
-        hook = StopTypeguardActionsHook(project=tmp_path, state_dir=tmp_path / "state")
+        hook = TypeguardActionsStopHook(project=tmp_path, state_dir=tmp_path / "state")
         assert await hook.run(payloads.stop()) == ClaudeExitCode.SUCCESS
 
 
@@ -181,7 +181,7 @@ class TestConfiguredFromHookArguments:
         self,
     ) -> None:
         hook = HookFactory().create_hook({"type": "stop_dto_hook", **_CONFIGURED})
-        assert isinstance(hook, StopDtoHook)
+        assert isinstance(hook, DtoStopHook)
         assert isinstance(hook.checker, CheckSuite)
         checkers = hook.checker.checkers
         assert [type(checker) for checker in checkers] == [
@@ -204,12 +204,12 @@ class TestConfiguredFromHookArguments:
         hook = HookFactory().create_hook(
             {"type": "stop_branded_actions_hook", **_CONFIGURED}
         )
-        assert isinstance(hook, StopTypeguardActionsHook)
+        assert isinstance(hook, TypeguardActionsStopHook)
         _assert_configured(hook.checker.classifier)
 
     def test_the_questions_do_not_share_a_namespace(self) -> None:
         hook = HookFactory().create_hook({"type": "stop_dto_hook", **_CONFIGURED})
-        assert isinstance(hook, StopDtoHook)
+        assert isinstance(hook, DtoStopHook)
         assert isinstance(hook.checker, CheckSuite)
         namespaces = set()
         for checker in hook.checker.checkers:
@@ -223,7 +223,7 @@ class TestConfiguredFromHookArguments:
 
     def test_nothing_configured_keeps_jev_and_sqlite(self) -> None:
         hook = HookFactory().create_hook({"type": "stop_branded_actions_hook"})
-        assert isinstance(hook, StopTypeguardActionsHook)
+        assert isinstance(hook, TypeguardActionsStopHook)
         assert isinstance(hook.checker.classifier, JevClassifier)
         assert isinstance(hook.checker.classifier.cache, SqliteCache)
 

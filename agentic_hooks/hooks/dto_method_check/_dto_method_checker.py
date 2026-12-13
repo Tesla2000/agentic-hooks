@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 
-from pydantic import ConfigDict, Field, InstanceOf
+from pydantic import Field, InstanceOf
 
 from agentic_hooks.classifier import (
     ClassificationFailure,
@@ -25,8 +25,6 @@ CLASS_INSTRUCTION = "Is the Python class below a data class (DTO)?"
 class DtoMethodChecker(FileChecker):
     """Blocks classes whose probability of being a data class reaches ``threshold``."""
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
     model_provider: InstanceOf[ModelProvider[ClassVerdicts]] = Field(
         default_factory=ClassCriteria
     )
@@ -43,11 +41,11 @@ class DtoMethodChecker(FileChecker):
             {
                 **data["cache_config"],
                 "model_provider": data["model_provider"],
-                "namespace": f"{ClassCriteria.__name__}:{CLASS_INSTRUCTION}",
+                "namespace": ClassCriteria.__name__,
             }
         )
     )
-    classifier: Classifies[ClassVerdicts] = Field(
+    classifier: InstanceOf[Classifies[ClassVerdicts]] = Field(
         default_factory=lambda data: data["classifier_factory"].create_classifier(
             {
                 **data["classifier_config"],

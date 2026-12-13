@@ -6,7 +6,6 @@ from typing import Self
 class ClassifierType(str, Enum):
     JEV = "jev"
     OPENAI = "openai"
-    LITELLM = "litellm"
 
     @property
     def package(self) -> str:
@@ -22,5 +21,4 @@ class ClassifierType(str, Enum):
 _PACKAGES = {
     ClassifierType.JEV: "typesafe_sdk",
     ClassifierType.OPENAI: "openai",
-    ClassifierType.LITELLM: "litellm",
 }

@@ -20,22 +20,22 @@ class Cache[Value: BaseModel](BaseModel, ABC):
 
     model_provider: InstanceOf[ModelProvider[Value]]
 
-    def get(self, file: SourceFile) -> Value | None | CacheFailure:
-        stored = self._read(file)
+    async def get(self, file: SourceFile) -> Value | None | CacheFailure:
+        stored = await self._read(file)
         if stored is None or isinstance(stored, CacheFailure):
             return stored
-        return self._parsed(stored)
+        return self._parse(stored)
 
-    def put(self, file: SourceFile, value: Value) -> None | CacheFailure:
-        return self._write(file, value.model_dump_json())
-
-    @abstractmethod
-    def _read(self, file: SourceFile) -> str | None | CacheFailure: ...
+    async def put(self, file: SourceFile, value: Value) -> None | CacheFailure:
+        return await self._write(file, value.model_dump_json())
 
     @abstractmethod
-    def _write(self, file: SourceFile, stored: str) -> None | CacheFailure: ...
+    async def _read(self, file: SourceFile) -> str | None | CacheFailure: ...
 
-    def _parsed(self, stored: str) -> Value | None:
+    @abstractmethod
+    async def _write(self, file: SourceFile, stored: str) -> None | CacheFailure: ...
+
+    def _parse(self, stored: str) -> Value | None:
         try:
             return self.model_provider.get_model().model_validate_json(stored)
         except ValidationError:

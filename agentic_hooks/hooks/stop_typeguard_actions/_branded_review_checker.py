@@ -34,7 +34,7 @@ class BrandedReviewChecker(BaseModel):
     its threshold.
     """
 
-    model_config = ConfigDict(frozen=True, extra="forbid", arbitrary_types_allowed=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     model_provider: InstanceOf[ModelProvider[ActionVerdicts]] = Field(
         default_factory=ActionCriteria
@@ -52,11 +52,11 @@ class BrandedReviewChecker(BaseModel):
             {
                 **data["cache_config"],
                 "model_provider": data["model_provider"],
-                "namespace": f"{ActionCriteria.__name__}:{_ACTION_INSTRUCTION}",
+                "namespace": ActionCriteria.__name__,
             }
         )
     )
-    classifier: Classifies[ActionVerdicts] = Field(
+    classifier: InstanceOf[Classifies[ActionVerdicts]] = Field(
         default_factory=lambda data: data["classifier_factory"].create_classifier(
             {
                 **data["classifier_config"],
@@ -118,17 +118,22 @@ class BrandedReviewChecker(BaseModel):
         )
 
     def _lines(self, report: ActionReport, verdict: ActionVerdicts) -> str:
-        reasons = (*report.problems, *self._reasons(verdict))
+        reasons = (*report.problems, *self._reasons(report, verdict))
         return "".join(
             f"  {report.label}:{report.line} {report.name}: {reason}\n"
             for reason in reasons
         )
 
-    def _reasons(self, verdict: ActionVerdicts) -> tuple[str, ...]:
+    def _reasons(
+        self, report: ActionReport, verdict: ActionVerdicts
+    ) -> tuple[str, ...]:
         rules = (
             (verdict.incomplete_check, self.incomplete_check),
             (verdict.redundant_check, self.redundant_check),
-            (verdict.unbranded, self.unbranded),
+            (
+                0.0 if report.unbranded_ruled_out else verdict.unbranded,
+                self.unbranded,
+            ),
         )
         return next(
             ((rule.line,) for score, rule in rules if score >= rule.threshold),

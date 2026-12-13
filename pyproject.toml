@@ -8,7 +8,9 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "aiosqlite>=0.22.1",
     "claude-code-payloads",
+    "nltk>=3.10.4",
     "pydantic>=2",
     "pydantic-settings>=2",
 ]
@@ -20,11 +22,11 @@ typesafe = [
 openai = [
     "openai>=3.65.0",
 ]
-litellm = [
-    "litellm>=1.112.2",
-]
 mysql = [
-    "pymysql>=1.2.4",
+    "aiomysql>=0.3.2",
+]
+postgres = [
+    "psycopg[binary]>=3.3.9",
 ]
 
 [dependency-groups]
@@ -58,3 +60,12 @@ exclude_also = [
     "\\)( -> .+)?: \\.\\.\\.$",
     "assert_never\\(",
 ]
+
+[[tool.mypy.overrides]]
+module = ["nltk", "nltk.*", "aiomysql", "aiomysql.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"

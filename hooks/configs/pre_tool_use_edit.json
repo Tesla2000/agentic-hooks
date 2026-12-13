@@ -7,5 +7,8 @@
   },
   {
     "type": "pre_edit_dto_hook"
+  },
+  {
+    "type": "pre_edit_name_hook"
   }
 ]

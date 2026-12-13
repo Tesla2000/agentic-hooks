@@ -126,3 +126,48 @@ async def test_a_verdict_is_cached_and_not_asked_twice(chat_server: ChatServer) 
     await classifier.classify(_FILE, _INSTRUCTION)
     await classifier.classify(_FILE, _INSTRUCTION)
     assert len(chat_server.requests) == 1
+
+
+async def test_requests_carry_a_prompt_cache_key_derived_from_the_instruction(
+    chat_server: ChatServer,
+) -> None:
+    chat_server.reply({"described": False, "bare": False})
+    classifier = _classifier(chat_server)
+    await classifier.classify(_FILE, _INSTRUCTION)
+    await classifier.classify(SourceFile(label="b.py", source="class B: ..."), "Other?")
+    first, second = (request["prompt_cache_key"] for request in chat_server.requests)
+    assert str(first).startswith("agentic-hooks-")
+    assert first != second
+
+
+async def test_the_same_instruction_gets_the_same_prompt_cache_key(
+    chat_server: ChatServer,
+) -> None:
+    chat_server.reply({"described": False, "bare": False})
+    classifier = _classifier(chat_server)
+    await classifier.classify(_FILE, _INSTRUCTION)
+    await classifier.classify(
+        SourceFile(label="b.py", source="class B: ..."), _INSTRUCTION
+    )
+    first, second = (request["prompt_cache_key"] for request in chat_server.requests)
+    assert first == second
+
+
+async def test_a_given_prompt_cache_key_is_sent_as_it_is(
+    chat_server: ChatServer,
+) -> None:
+    chat_server.reply({"described": False, "bare": False})
+    classifier = _classifier(chat_server).model_copy(
+        update={"prompt_cache_key": "mine"}
+    )
+    await classifier.classify(_FILE, _INSTRUCTION)
+    (request,) = chat_server.requests
+    assert request["prompt_cache_key"] == "mine"
+
+
+async def test_prompt_caching_can_be_turned_off(chat_server: ChatServer) -> None:
+    chat_server.reply({"described": False, "bare": False})
+    classifier = _classifier(chat_server).model_copy(update={"prompt_cache": False})
+    await classifier.classify(_FILE, _INSTRUCTION)
+    (request,) = chat_server.requests
+    assert "prompt_cache_key" not in request

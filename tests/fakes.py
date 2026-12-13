@@ -4,8 +4,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Self
 
+import psycopg
+from aiomysql import ProgrammingError
 from pydantic import BaseModel, Field, PrivateAttr
-from pymysql.err import ProgrammingError
 
 from agentic_hooks.classifier import ClassificationFailure, SourceFile
 from agentic_hooks.classifier.cache import Cache, CacheFailure
@@ -90,10 +91,10 @@ class MemoryCache[Value: BaseModel](Cache[Value]):
     read_failure: CacheFailure | None = None
     write_failure: CacheFailure | None = None
 
-    def _read(self, file: SourceFile) -> str | None | CacheFailure:
+    async def _read(self, file: SourceFile) -> str | None | CacheFailure:
         return self.read_failure or self.values.get(file.source)
 
-    def _write(self, file: SourceFile, stored: str) -> None | CacheFailure:
+    async def _write(self, file: SourceFile, stored: str) -> None | CacheFailure:
         if self.write_failure is not None:
             return self.write_failure
         self.values[file.source] = stored
@@ -104,24 +105,26 @@ class MysqlCursor:
     def __init__(self, database: "MysqlDatabase") -> None:
         self._database = database
         self._row: tuple[str] | None = None
+        self._found: list[tuple[str, str]] = []
 
-    def __enter__(self) -> Self:
+    async def __aenter__(self) -> Self:
         return self
 
-    def __exit__(self, *exc: object) -> None:
+    async def __aexit__(self, *exc: object) -> None:
         return None
 
-    def execute(self, sql: str, params: tuple[str, ...] = ()) -> None:
+    async def execute(self, sql: str, params: tuple[str, ...] = ()) -> None:
         self._database.executed.append((sql, params))
         if self._database.fail_on in sql:
             raise ProgrammingError(1064, "bad sql")
         if sql.startswith("SELECT"):
             value = self._database.rows.get(params[0])
             self._row = None if value is None else (value,)
-        if sql.startswith("REPLACE"):
+        if sql.startswith("INSERT"):
+            self._database.events.append(params)
             self._database.rows[params[0]] = params[1]
 
-    def fetchone(self) -> tuple[str] | None:
+    async def fetchone(self) -> tuple[str] | None:
         return self._row
 
 
@@ -132,6 +135,12 @@ class MysqlConnection:
     def cursor(self) -> MysqlCursor:
         return MysqlCursor(self._database)
 
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        self._database.closed += 1
+
     def close(self) -> None:
         self._database.closed += 1
 
@@ -141,14 +150,92 @@ class MysqlDatabase:
 
     def __init__(self) -> None:
         self.rows: dict[str, str] = {}
+        self.events: list[tuple[str, ...]] = []
         self.executed: list[tuple[str, tuple[str, ...]]] = []
         self.connects: list[dict[str, object]] = []
         self.closed = 0
         self.fail_on = "\0"
         self.refuse: Exception | None = None
 
-    def connect(self, **settings: object) -> MysqlConnection:
+    async def connect(self, **settings: object) -> MysqlConnection:
         self.connects.append(settings)
         if self.refuse is not None:
             raise self.refuse
         return MysqlConnection(self)
+
+
+class PostgresCursor:
+    def __init__(self, database: "PostgresDatabase") -> None:
+        self._database = database
+        self._row: tuple[str] | None = None
+        self._found: list[tuple[str, str]] = []
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        return None
+
+    async def execute(self, sql: str | bytes, params: tuple[str, ...] = ()) -> None:
+        text = sql.decode() if isinstance(sql, bytes) else sql
+        if self._database.fail_on in text:
+            raise self._database.error("bad sql")
+        if text.startswith("SELECT") and "ANY" not in text:
+            found = self._database.find_latest(params[0], params[1])
+            self._row = None if found is None else (found,)
+        elif text.startswith("SELECT"):
+            self._found = [
+                (key, value)
+                for key in params[1]
+                if (value := self._database.find_latest(params[0], key)) is not None
+            ]
+        if text.startswith("INSERT"):
+            self._database.rows.append(params)
+
+    async def fetchone(self) -> tuple[str] | None:
+        return self._row
+
+    async def fetchall(self) -> list[tuple[str, str]]:
+        return self._found
+
+    async def executemany(self, sql: str, params: list[tuple[str, str]]) -> None:
+        for item in params:
+            await self.execute(sql, item)
+
+
+class PostgresConnection:
+    def __init__(self, database: "PostgresDatabase") -> None:
+        self._database = database
+
+    def cursor(self) -> PostgresCursor:
+        return PostgresCursor(self._database)
+
+    async def close(self) -> None:
+        self._database.closed += 1
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        await self.close()
+
+
+class PostgresDatabase:
+    """An event table that stands in for a PostgreSQL server."""
+
+    def __init__(self) -> None:
+        self.rows: list[tuple[str, ...]] = []
+        self.urls: list[str] = []
+        self.error: type[Exception] = psycopg.ProgrammingError
+        self.closed = 0
+        self.fail_on = "\0"
+        self.refuse: Exception | None = None
+
+    def find_latest(self, check: str, key: str) -> str | None:
+        return next((r[-1] for r in reversed(self.rows) if r[:2] == (check, key)), None)
+
+    async def connect(self, url: str, **settings: object) -> PostgresConnection:
+        self.urls.append(url)
+        if self.refuse is not None:
+            raise self.refuse
+        return PostgresConnection(self)

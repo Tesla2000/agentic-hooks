@@ -16,7 +16,7 @@ from agentic_hooks.classifier.cache._cache_type import CacheType
 from agentic_hooks.hooks.factory import HookFactory
 from tests import payloads
 from tests.chat_server import ChatServer
-from tests.fakes import MysqlDatabase
+from tests.fakes import MysqlDatabase, PostgresDatabase
 
 _DTO_WITH_A_METHOD = "class Resources:\n    wood: int\n\n    def total(self) -> int:\n        return self.wood\n"
 
@@ -55,21 +55,16 @@ def classifier(
                 "base_url": chat_server.url,
             }
             return _Setup(config, lambda: len(chat_server.requests))
-        case ClassifierType.LITELLM:
-            config = {
-                "type": "litellm",
-                "model": "openai/test-model",
-                "api_key": "key",  # pragma: allowlist secret
-                "base_url": chat_server.url,
-            }
-            return _Setup(config, lambda: len(chat_server.requests))
         case _:
             assert_never(type_)
 
 
 @pytest.fixture(params=list(CacheType), ids=lambda type_: type_.value)
 def cache(
-    request: pytest.FixtureRequest, tmp_path: Path, mysql_database: MysqlDatabase
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+    mysql_database: MysqlDatabase,
+    postgres_database: PostgresDatabase,
 ) -> _Setup:
     """A cache whose storage can be counted."""
     type_: CacheType = request.param
@@ -79,7 +74,9 @@ def cache(
 
             def stored() -> int:
                 with closing(sqlite3.connect(path)) as connection:
-                    row = connection.execute("SELECT COUNT(*) FROM verdicts").fetchone()
+                    row = connection.execute(
+                        "SELECT COUNT(*) FROM verdict_events"
+                    ).fetchone()
                 return int(row[0])
 
             return _Setup({"type": "sqlite", "connector": {"path": str(path)}}, stored)
@@ -88,7 +85,13 @@ def cache(
                 "type": "mysql",
                 "connector": {"host": "db.example"},
             }
-            return _Setup(config, lambda: len(mysql_database.rows))
+            return _Setup(config, lambda: len(mysql_database.events))
+        case CacheType.POSTGRES:
+            config = {
+                "type": "postgres",
+                "connector": {"url": "postgresql://db.invalid/cache"},
+            }
+            return _Setup(config, lambda: len(postgres_database.rows))
         case _:
             assert_never(type_)
 

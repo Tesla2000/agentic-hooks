@@ -23,6 +23,9 @@
         "type": "stop_dto_hook"
       },
       {
+        "type": "stop_name_hook"
+      },
+      {
         "type": "stop_branded_actions_hook"
       }
     ]

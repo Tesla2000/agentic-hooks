@@ -44,6 +44,7 @@ class ActionFinder(BaseModel):
                 line=action.lineno,
                 source=self._source(action, by_name),
                 problems=self._problems(action, tree, by_name, uses),
+                unbranded_ruled_out=self._unbranded_ruled_out(action, tree, by_name),
             )
             for action in actions
         )
@@ -56,6 +57,33 @@ class ActionFinder(BaseModel):
             and not self._is_abstract(check)
             and self._guarded(node) not in self._type_parameters(node)
         )
+
+    def _unbranded_ruled_out(
+        self,
+        action: ast.ClassDef,
+        tree: ast.Module,
+        by_name: dict[str, ast.ClassDef],
+    ) -> bool:
+        """Whether the code alone shows a private brand, or no check to brand."""
+        guarded = self._guarded(action)
+        brand = by_name.get(guarded)
+        private_brand = guarded.startswith("_") and (
+            self._is_new_type(tree, guarded)
+            or (brand is not None and self._declares_member(brand))
+        )
+        return private_brand or self._always_true(action)
+
+    def _always_true(self, action: ast.ClassDef) -> bool:
+        check = self._method(action, self.check)
+        statements = [] if check is None else check.body
+        body = [
+            statement for statement in statements if not isinstance(statement, ast.Expr)
+        ]
+        match body:
+            case [ast.Return(value=ast.Constant(value=True))]:
+                return True
+            case _:
+                return False
 
     def _problems(
         self,

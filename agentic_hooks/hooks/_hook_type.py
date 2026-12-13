@@ -12,4 +12,6 @@ class HookType(str, Enum):
     UNIT_TEST_GATE = "unit_test_gate"
     STOP_DTO_HOOK = "stop_dto_hook"
     STOP_BRANDED_ACTIONS_HOOK = "stop_branded_actions_hook"
+    PRE_EDIT_NAME_HOOK = "pre_edit_name_hook"
+    STOP_NAME_HOOK = "stop_name_hook"
     PARALLEL_RUNNER_HOOK = "parallel_runner_hook"
