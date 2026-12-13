@@ -9,8 +9,8 @@ from agentic_hooks.hooks.factory._is_type_validator import IsTypeValidator
 from agentic_hooks.hooks.notifier import Notifier
 from agentic_hooks.hooks.out_of_scope_edits_preventer import OutOfScopeEditsPreventer
 from agentic_hooks.hooks.parallel_runner import ParallelRunnerHook
-from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
 from agentic_hooks.hooks.pre_edit_detectors import PreEditDetectorsHook
+from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
 from agentic_hooks.hooks.pre_edit_names import PreEditNameHook
 from agentic_hooks.hooks.stop_dto_methods import DtoStopHook
 from agentic_hooks.hooks.stop_names import StopNameHook

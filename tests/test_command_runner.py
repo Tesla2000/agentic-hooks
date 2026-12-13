@@ -46,9 +46,7 @@ def test_run_with_stdin_decodes_undecodable_output_leniently() -> None:
 
 
 def test_run_with_stdin_missing_program_is_none() -> None:
-    assert (
-        CommandRunner().run(("definitely-not-a-program-xyz",), stdin=b"") is None
-    )
+    assert CommandRunner().run(("definitely-not-a-program-xyz",), stdin=b"") is None
 
 
 def test_available_finds_programs_on_the_path() -> None:

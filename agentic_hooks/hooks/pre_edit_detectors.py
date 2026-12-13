@@ -16,9 +16,8 @@ from pathlib import Path
 from pydantic import Field
 
 from agentic_hooks.hooks._command_runner import CommandRunner
-from agentic_hooks.hooks._executable_finder import ExecutableFinder
 from agentic_hooks.hooks._edit_hook import EditHook
-from agentic_hooks.hooks._edit_hook._project_paths import ProjectPaths
+from agentic_hooks.hooks._executable_finder import ExecutableFinder
 
 _VIOLATIONS_EXIT_CODE = 2
 

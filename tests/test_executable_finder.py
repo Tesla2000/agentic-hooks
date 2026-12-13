@@ -1,7 +1,7 @@
 import os
+from pathlib import Path
 
 import pytest
-from pathlib import Path
 
 from agentic_hooks.hooks._executable_finder import ExecutableFinder
 
