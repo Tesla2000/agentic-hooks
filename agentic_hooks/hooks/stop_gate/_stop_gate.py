@@ -4,7 +4,9 @@ A gate runs a check and, while it fails, blocks the stop (exit code 2) so
 Claude keeps fixing and is told to ask the user with AskUserQuestion. After
 max_failures failed attempts in a row it sounds the alarm and lets the stop
 happen (exit code 0), with a system message that the issues were not fixed,
-so the session cannot loop. Subclasses name the gate and implement run().
+so the session cannot loop. A gate that passed is not run again while the
+work tree is the same as when it passed (skip_unchanged). Subclasses name the
+gate and implement run().
 """
 
 import json
@@ -15,11 +17,13 @@ from abc import abstractmethod
 from pathlib import Path
 from typing import Literal
 
+from claude_code_payloads import HookPayload
 from pydantic import Field
 
 from agentic_hooks.claude_exit_code import ClaudeExitCode
 from agentic_hooks.hooks._command_runner import CommandRunner
 from agentic_hooks.hooks._hook import Hook
+from agentic_hooks.hooks.stop_gate._work_tree_fingerprint import WorkTreeFingerprint
 
 
 def _default_project() -> Path:
@@ -34,6 +38,8 @@ class StopCheckpoint(Hook):
     project: Path = Field(default_factory=_default_project)
     state_dir: Path = Field(default_factory=_default_state_dir)
     runner: CommandRunner = Field(default_factory=CommandRunner)
+    fingerprint: WorkTreeFingerprint = Field(default_factory=WorkTreeFingerprint)
+    skip_unchanged: bool = True
     max_failures: int = 2
     tail_length: int = 80
     alarm_script: Path = Path(__file__).resolve().parents[1] / "notifier.py"
@@ -66,9 +72,18 @@ class StopCheckpoint(Hook):
     def locate_log(self, session_id: str) -> Path:
         return self.state_dir / f"claude-{self.identify()}-{session_id}.log"
 
+    def locate_passed(self, session_id: str) -> Path:
+        return self.state_dir / f"claude-{self.identify()}-{session_id}.passed"
+
+    async def run(self, payload: HookPayload) -> ClaudeExitCode:
+        if self._is_unchanged_since_pass(payload.session_id):
+            return ClaudeExitCode.SUCCESS
+        return await super().run(payload)
+
     def pass_gate(self, session_id: str) -> Literal[ClaudeExitCode.SUCCESS]:
         self.locate_counter(session_id).unlink(missing_ok=True)
         self.locate_log(session_id).unlink(missing_ok=True)
+        self._remember_state(session_id)
         return ClaudeExitCode.SUCCESS
 
     def block(
@@ -107,6 +122,28 @@ class StopCheckpoint(Hook):
             f"{self.stuck_note}\n"
         )
         return ClaudeExitCode.BLOCKING_ERROR
+
+    def _is_unchanged_since_pass(self, session_id: str) -> bool:
+        if not self.skip_unchanged:
+            return False
+        current = self.fingerprint.compute(self.project)
+        try:
+            return current is not None and (
+                self.locate_passed(session_id).read_text() == current
+            )
+        except OSError:
+            return False
+
+    def _remember_state(self, session_id: str) -> None:
+        current = self.fingerprint.compute(self.project)
+        passed = self.locate_passed(session_id)
+        if current is None:
+            passed.unlink(missing_ok=True)
+            return
+        try:
+            passed.write_text(current)
+        except OSError:
+            return
 
     def _count_failures(self, session_id: str) -> int:
         try:

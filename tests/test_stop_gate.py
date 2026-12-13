@@ -4,8 +4,10 @@ from pathlib import Path
 
 import pytest
 from claude_code_payloads import HookPayload
+from pydantic import Field
 
 from agentic_hooks import ClaudeExitCode
+from agentic_hooks.hooks._command_runner import CommandRunner
 from agentic_hooks.hooks.stop_gate import StopCheckpoint
 from tests import payloads
 from tests.fakes import ScriptedRunner
@@ -149,3 +151,95 @@ async def test_state_that_cannot_be_written_does_not_break_the_gate(
     gate = _gate(tmp_path / "missing" / "dir")
     assert await gate.run(payloads.stop()) == ClaudeExitCode.BLOCKING_ERROR
     assert "Demo gate failed (attempt 1/5)" in capsys.readouterr().err
+
+
+class _CountingGate(StopCheckpoint):
+    passes: bool = True
+    runs: list[int] = Field(default_factory=list)
+
+    @classmethod
+    def identify(cls) -> str:
+        return "counting"
+
+    @classmethod
+    def title(cls) -> str:
+        return "Counting gate"
+
+    async def _run(self, payload: HookPayload) -> ClaudeExitCode:
+        self.runs.append(1)
+        if self.passes:
+            return self.pass_gate(payload.session_id)
+        return self.block(payload.session_id, "failure")
+
+
+def _repository(root: Path) -> Path:
+    runner = CommandRunner()
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "a.py").write_text("x = 1\n")
+    for command in (
+        ("init", "-q"),
+        ("add", "a.py"),
+        ("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "m"),
+    ):
+        runner.run(("git", *command), cwd=root)
+    return root
+
+
+def _counting(tmp_path: Path, passes: bool = True) -> _CountingGate:
+    return _CountingGate(
+        project=_repository(tmp_path / "repo"), state_dir=tmp_path, passes=passes
+    )
+
+
+async def test_a_passed_gate_is_skipped_while_the_code_is_unchanged(
+    tmp_path: Path,
+) -> None:
+    gate = _counting(tmp_path)
+    await gate.run(payloads.stop())
+    await gate.run(payloads.stop())
+    assert len(gate.runs) == 1
+
+
+async def test_a_passed_gate_runs_again_after_a_change(tmp_path: Path) -> None:
+    gate = _counting(tmp_path)
+    await gate.run(payloads.stop())
+    (gate.project / "a.py").write_text("x = 2\n")
+    await gate.run(payloads.stop())
+    assert len(gate.runs) == 2
+
+
+async def test_a_failed_gate_runs_again_on_unchanged_code(tmp_path: Path) -> None:
+    gate = _counting(tmp_path, passes=False)
+    await gate.run(payloads.stop())
+    await gate.run(payloads.stop())
+    assert len(gate.runs) == 2
+
+
+async def test_another_session_runs_the_gate(tmp_path: Path) -> None:
+    gate = _counting(tmp_path)
+    await gate.run(payloads.stop(session_id="one"))
+    await gate.run(payloads.stop(session_id="two"))
+    assert len(gate.runs) == 2
+
+
+async def test_skipping_can_be_turned_off(tmp_path: Path) -> None:
+    gate = _counting(tmp_path).model_copy(update={"skip_unchanged": False})
+    await gate.run(payloads.stop())
+    await gate.run(payloads.stop())
+    assert len(gate.runs) == 2
+
+
+async def test_outside_a_repository_the_gate_always_runs(tmp_path: Path) -> None:
+    gate = _CountingGate(project=tmp_path, state_dir=tmp_path)
+    await gate.run(payloads.stop())
+    await gate.run(payloads.stop())
+    assert len(gate.runs) == 2
+
+
+async def test_an_unwritable_state_directory_does_not_fail_the_gate(
+    tmp_path: Path,
+) -> None:
+    gate = _CountingGate(
+        project=_repository(tmp_path / "repo"), state_dir=tmp_path / "missing"
+    )
+    assert await gate.run(payloads.stop()) == ClaudeExitCode.SUCCESS

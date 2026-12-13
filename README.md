@@ -70,6 +70,7 @@ Every hook is configured by a JSON object whose `type` names the hook. The table
 | [`notifier`](#notifier) | Notification, Stop, AskUserQuestion, ExitPlanMode | Plays a short chime |
 | [`context_hook`](#context_hook) | UserPromptSubmit | Maps host paths in the prompt to container paths |
 | [`public_class_hook`](#public_class_hook) | PreToolUse, edits | Blocks a module with more public classes than allowed |
+| [`pre_edit_detectors_hook`](#pre_edit_detectors_hook) | PreToolUse, edits | Blocks an edit that would leave findings from the `any-hook` single-file detectors |
 | [`pre_edit_dto_hook`](#pre_edit_dto_hook) | PreToolUse, edits | Blocks a DTO with methods, or a validator that should be type hints |
 | [`pre_edit_name_hook`](#pre_edit_name_hook) | PreToolUse, edits | Blocks method names that are not verb-based, and class, field and property names that are not nouns |
 | [`stop_name_hook`](#stop_name_hook) | Stop | The name check on every changed Python file |
@@ -80,7 +81,7 @@ Every hook is configured by a JSON object whose `type` names the hook. The table
 | [`stop_branded_actions_hook`](#stop_branded_actions_hook) | Stop | Reviews the branded type guard pattern of changed action classes |
 | [`parallel_runner_hook`](#parallel_runner_hook) | any | Runs child hooks at the same time |
 
-Gates. `precommit_gate`, `stop_pytest_hook`, `unit_test_gate`, `stop_dto_hook`, `stop_name_hook` and `stop_branded_actions_hook` are Stop gates. While a gate fails it blocks the stop (exit code 2) and feeds the failure back, with a note to ask the user through `AskUserQuestion` if Claude cannot fix it. After 2 failures in a row (`max_failures`) the gate lets the stop happen, with a message that the issues were not fixed, so a session cannot loop forever. Each gate keeps its failure count in the system temp directory.
+Gates. `precommit_gate`, `stop_pytest_hook`, `unit_test_gate`, `stop_dto_hook`, `stop_name_hook` and `stop_branded_actions_hook` are Stop gates. While a gate fails it blocks the stop (exit code 2) and feeds the failure back, with a note to ask the user through `AskUserQuestion` if Claude cannot fix it. After 2 failures in a row (`max_failures`) the gate lets the stop happen, with a message that the issues were not fixed, so a session cannot loop forever. Each gate keeps its failure count in the system temp directory. A gate that passed is skipped on the next Stop while the work tree is the same as when it passed (`skip_unchanged`, default `true`). The state is HEAD, the tracked changes and the contents of untracked files, nested repositories included, and it is kept per session and gate. A gate that failed, or ran outside a git repository, always runs again.
 
 Edit checks. The edit hooks read the file as it will be after the edit. They skip anything that is not a `.py` file (`suffixes`) and anything under `tests/` (`exclusions`).
 
@@ -129,6 +130,14 @@ PreToolUse on edits, for `.py` files outside `tests/`. It blocks an edit that le
 
 ```json
 {"type": "public_class_hook", "max_public_classes": 1}
+```
+
+### pre_edit_detectors_hook
+
+PreToolUse on edits, for `.py` files outside `tests/`. It passes the source the edit would leave behind to the `any-hook` executable (`--check-stdin-as <path>`), which runs the single-file detectors configured in the `any-hook` entry of the project's `.pre-commit-config.yaml`. Detectors that need other files are left to pre-commit. Nothing is written to disk. The executable is looked up in `search_directories` (default `.venv/bin` under the project) and then on `PATH`. A project without it, without the config, or with a run that fails or times out (`timeout`, default 30 s) is not blocked. A finding blocks the edit with the detector output. Because the whole resulting file is checked, an existing finding blocks any edit to that file.
+
+```json
+{"type": "pre_edit_detectors_hook", "executable": "any-hook", "timeout": 30}
 ```
 
 ### pre_edit_dto_hook
