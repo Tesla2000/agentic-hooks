@@ -18,7 +18,7 @@ _PROVIDER = "agentic_hooks.hooks.name_check.NameFormProvider"
 
 def _cli(path: Path, verdict: str, source: str = "x") -> SqliteCacheSetCli:
     return SqliteCacheSetCli(
-        model_provider=_PROVIDER,  # type: ignore[arg-type]
+        model_provider=NameFormProvider,
         namespace="NameForm",
         source=source,
         verdict=verdict,
@@ -72,19 +72,20 @@ async def test_an_unwritable_cache_exits_one(
 
 
 def test_every_kind_of_cache_builds_its_own_cache() -> None:
-    options = {
-        "model_provider": _PROVIDER,
-        "namespace": "NameForm",
-        "source": "x",
-        "verdict": "{}",
-    }
-    sqlite = SqliteCacheSetCli(**options)  # type: ignore[arg-type]
-    mysql = MysqlCacheSetCli(**options)  # type: ignore[arg-type]
-    postgres = PostgresCacheSetCli(**options)  # type: ignore[arg-type]
+    sqlite = SqliteCacheSetCli(
+        model_provider=NameFormProvider, namespace="NameForm", source="x", verdict="{}"
+    )
+    mysql = MysqlCacheSetCli(
+        model_provider=NameFormProvider, namespace="NameForm", source="x", verdict="{}"
+    )
+    postgres = PostgresCacheSetCli(
+        model_provider=NameFormProvider, namespace="NameForm", source="x", verdict="{}"
+    )
+    postgres_cache = postgres.create_cache()
     assert isinstance(sqlite.create_cache(), SqliteCache)
     assert isinstance(mysql.create_cache(), MysqlCache)
-    assert isinstance(postgres.create_cache(), PostgresCache)
-    assert postgres.create_cache().namespace == "NameForm"  # type: ignore[attr-defined]
+    assert isinstance(postgres_cache, PostgresCache)
+    assert postgres_cache.namespace == "NameForm"
 
 
 async def test_the_sqlite_module_runs_from_the_command_line(

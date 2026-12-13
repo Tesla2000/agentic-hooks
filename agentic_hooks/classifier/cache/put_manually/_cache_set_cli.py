@@ -1,7 +1,7 @@
 import sys
 from abc import ABC, abstractmethod
 
-from pydantic import BaseModel, Field, ImportString, ValidationError
+from pydantic import BaseModel, Field, ImportString, InstanceOf, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from agentic_hooks.classifier import SourceFile
@@ -21,7 +21,7 @@ class CacheSetCli(BaseSettings, ABC):
 
     model_config = SettingsConfigDict(cli_kebab_case=True, cli_prog_name="put_manually")
 
-    model_provider: ImportString[type[ModelProvider]] = Field(  # type: ignore[type-arg]
+    model_provider: ImportString[InstanceOf[type[ModelProvider[BaseModel]]]] = Field(
         description="Import path of the check's provider, such as "
         "agentic_hooks.hooks.name_check.NameFormProvider."
     )
@@ -39,9 +39,7 @@ class CacheSetCli(BaseSettings, ABC):
         """Puts the verdict into the cache and prints what is stored."""
         cache = self.create_cache()
         try:
-            value = cache.model_provider.get_model().model_validate_json(
-                self.verdict
-            )
+            value = cache.model_provider.get_model().model_validate_json(self.verdict)
         except ValidationError as exc:
             sys.stdout.write(f"Failed: {exc}\n")
             sys.exit(1)

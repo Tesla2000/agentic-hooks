@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Self
 
 import psycopg
-from pydantic import BaseModel, Field, PrivateAttr
 from aiomysql import ProgrammingError
+from pydantic import BaseModel, Field, PrivateAttr
 
 from agentic_hooks.classifier import ClassificationFailure, SourceFile
 from agentic_hooks.classifier.cache import Cache, CacheFailure
