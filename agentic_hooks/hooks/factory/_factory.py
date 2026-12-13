@@ -12,11 +12,11 @@ from agentic_hooks.hooks.out_of_scope_edits_preventer import OutOfScopeEditsPrev
 from agentic_hooks.hooks.parallel_runner import ParallelRunnerHook
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
 from agentic_hooks.hooks.pre_edit_names import PreEditNameHook
-from agentic_hooks.hooks.stop_dto_methods import StopDtoHook
+from agentic_hooks.hooks.stop_dto_methods import DtoStopHook
 from agentic_hooks.hooks.stop_names import StopNameHook
 from agentic_hooks.hooks.stop_precommit import PrecommitGate
-from agentic_hooks.hooks.stop_pytest import StopPytestHook
-from agentic_hooks.hooks.stop_typeguard_actions import StopTypeguardActionsHook
+from agentic_hooks.hooks.stop_pytest import PytestStopHook
+from agentic_hooks.hooks.stop_typeguard_actions import TypeguardActionsStopHook
 from agentic_hooks.hooks.stop_unit_tests import UnitTestGate
 
 from ._is_type_validator import IsTypeValidator
@@ -49,13 +49,13 @@ class HookFactory(BaseModel):
             case HookType.PRECOMMIT_GATE:
                 return PrecommitGate.model_validate(config)
             case HookType.STOP_PYTEST_HOOK:
-                return StopPytestHook.model_validate(config)
+                return PytestStopHook.model_validate(config)
             case HookType.UNIT_TEST_GATE:
                 return UnitTestGate.model_validate(config)
             case HookType.STOP_DTO_HOOK:
-                return StopDtoHook.model_validate(config)
+                return DtoStopHook.model_validate(config)
             case HookType.STOP_BRANDED_ACTIONS_HOOK:
-                return StopTypeguardActionsHook.model_validate(config)
+                return TypeguardActionsStopHook.model_validate(config)
             case HookType.PRE_EDIT_NAME_HOOK:
                 return PreEditNameHook.model_validate(config)
             case HookType.STOP_NAME_HOOK:

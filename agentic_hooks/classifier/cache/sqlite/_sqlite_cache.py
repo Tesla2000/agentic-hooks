@@ -10,12 +10,15 @@ from agentic_hooks.classifier.cache._cache_failure import CacheFailure
 from agentic_hooks.classifier.cache._source_normalizer import SourceNormalizer
 from agentic_hooks.classifier.cache.sqlite._cache_connector import CacheConnector
 
-_SELECT = "SELECT value FROM verdicts WHERE key = ?"
-_UPSERT = "INSERT OR REPLACE INTO verdicts (key, value) VALUES (?, ?)"
+_SELECT = "SELECT value FROM verdict_events WHERE key = ? ORDER BY id DESC LIMIT 1"
+_INSERT = "INSERT INTO verdict_events (key, value) VALUES (?, ?)"
 
 
 class SqliteCache[Value: BaseModel](Cache[Value]):
-    """Keeps stored values in a SQLite table, keyed by the file's normalized source.
+    """Appends every stored value to a SQLite event log and reads the latest.
+
+    Rows are never updated or deleted. A value is found by the key of the
+    file's normalized source.
 
     ``namespace`` is set by whoever builds the cache. It must identify the
     question being asked, so two questions about the same file never share a
@@ -45,7 +48,7 @@ class SqliteCache[Value: BaseModel](Cache[Value]):
             return CacheFailure(reason=str(connection))
         with closing(connection):
             try:
-                connection.execute(_UPSERT, (self._key(file), stored))
+                connection.execute(_INSERT, (self._key(file), stored))
             except sqlite3.Error as exc:
                 return CacheFailure(reason=str(exc))
         return None

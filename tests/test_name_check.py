@@ -7,19 +7,18 @@ import nltk
 import pytest
 from typesafe_sdk import (
     AsyncTypeSafeClient,
-    ChoiceAnswer,
+    NoulAnswer,
     SystemOneResponse,
     TypeSafeError,
     Usage,
 )
 
 from agentic_hooks.classifier import SourceFile
+from agentic_hooks.classifier._jev import JevClassifier
 from agentic_hooks.classifier.cache import CacheFailure
 from agentic_hooks.claude_exit_code import ClaudeExitCode
 from agentic_hooks.hooks.name_check import NameChecker, _word_dictionary
-from agentic_hooks.hooks.name_check._jev_name_classifier import (
-    JevNameClassifier,
-)
+from agentic_hooks.hooks.name_check._name_checker import NAME_INSTRUCTION
 from agentic_hooks.hooks.name_check._name_finder import NameFinder
 from agentic_hooks.hooks.name_check._name_form import NameForm, NameFormProvider
 from agentic_hooks.hooks.name_check._name_kind import NameKind
@@ -61,8 +60,7 @@ def _response(**verbs: float) -> SystemOneResponse:
         model="jev",
         usage=Usage(),
         answers={
-            key: ChoiceAnswer(choice="verb", confidence=1, probabilities={"verb": verb})
-            for key, verb in verbs.items()
+            key: NoulAnswer(type="noul", noul=verb) for key, verb in verbs.items()
         },
     )
 
@@ -136,12 +134,7 @@ def jev(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     """Answers verb for the names in ``_VERBS`` and noun for the rest."""
 
     async def answer(*args: object, **request: dict[str, str]) -> SystemOneResponse:
-        return _response(
-            **{
-                key: 1.0 if name in _VERBS else 0.0
-                for key, name in request["state"].items()
-            }
-        )
+        return _response(verb=1.0 if request["state"]["file"] in _VERBS else 0.0)
 
     asked = AsyncMock(side_effect=answer)
     monkeypatch.setattr(AsyncTypeSafeClient, "system_one", asked)
@@ -152,9 +145,11 @@ def _names(*names: str) -> tuple[SourceFile, ...]:
     return tuple(SourceFile(label="a.py", source=name) for name in names)
 
 
-def _classifier(**cache: object) -> JevNameClassifier:
-    return JevNameClassifier(
-        cache=MemoryCache[NameForm](model_provider=NameFormProvider(), **cache)
+def _classifier(**cache: object) -> JevClassifier[NameForm]:
+    provider = NameFormProvider()
+    return JevClassifier[NameForm](
+        model_provider=provider,
+        cache=MemoryCache[NameForm](model_provider=provider, **cache),
     )
 
 
@@ -189,23 +184,31 @@ async def test_a_noun_method_and_a_verb_class_are_reported(jev: AsyncMock) -> No
 
 async def test_answers_are_cached(jev: AsyncMock) -> None:
     classifier = _classifier()
-    assert await classifier.classify(_names("a", "a")) == (0.0, 0.0)
-    assert await classifier.classify(_names("a")) == (0.0,)
+    form = NameForm(verb=0.0)
+    assert await classifier.classify_all(_names("a"), NAME_INSTRUCTION) == (form,)
+    assert await classifier.classify_all(_names("a"), NAME_INSTRUCTION) == (form,)
     assert jev.await_count == 1
+
+
+async def test_a_repeated_name_is_asked_about_once(jev: AsyncMock) -> None:
+    source = "class A:\n    level: int\nclass B:\n    level: int"
+    assert await NameChecker().check(_files(source)) == ""
+    assert jev.await_count == 3
 
 
 @pytest.mark.parametrize("failing", ["read_failure", "write_failure"])
 async def test_a_cache_failure_is_returned(jev: AsyncMock, failing: str) -> None:
     classifier = _classifier(**{failing: CacheFailure(reason="down")})
-    assert "cache: down" in str(await classifier.classify(_names("a")))
+    result = await classifier.classify_all(_names("a"), NAME_INSTRUCTION)
+    assert "cache: down" in str(result)
 
 
 @pytest.mark.parametrize(
     ("result", "reason"),
     [
         (TypeSafeError("no key"), "no key"),
-        (_response(), "unanswered"),
-        (_response(name=2.0), "verb"),
+        (_response(), "no answer for: verb"),
+        (_response(verb=2.0), "probabilities"),
     ],
 )
 async def test_an_unusable_answer_blocks(
@@ -228,7 +231,7 @@ async def test_a_file_without_names_is_not_asked_about(jev: AsyncMock) -> None:
 async def test_an_ambiguous_name_passes_either_way(
     monkeypatch: pytest.MonkeyPatch, verb: float, blocked: list[str]
 ) -> None:
-    asked = AsyncMock(return_value=_response(name=verb))
+    asked = AsyncMock(return_value=_response(verb=verb))
     monkeypatch.setattr(AsyncTypeSafeClient, "system_one", asked)
     checker = NameChecker(classifier=_classifier())
     message = await checker.check(_files("class A:\n    def run(self): ..."))
@@ -258,11 +261,13 @@ async def test_the_hooks_follow_the_check(
 
 
 def test_the_stop_gate_names_itself() -> None:
-    assert (StopNameHook.gate_name(), StopNameHook.title()) == ("names", "Name check")
+    assert (StopNameHook.identify(), StopNameHook.title()) == ("names", "Name check")
 
 
 async def test_a_client_that_cannot_start_blocks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("TYPESAFE_API_KEY")
-    assert "TYPESAFE" in str(await _classifier().classify(_names("a")))
+    assert "TYPESAFE" in str(
+        await _classifier().classify_all(_names("a"), NAME_INSTRUCTION)
+    )

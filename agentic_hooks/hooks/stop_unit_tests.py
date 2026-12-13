@@ -17,15 +17,15 @@ from pydantic import Field
 from agentic_hooks.claude_exit_code import ClaudeExitCode
 from agentic_hooks.hooks._command_result import CommandResult
 from agentic_hooks.hooks._session_role import SessionRole
-from agentic_hooks.hooks.stop_gate import StopGate
+from agentic_hooks.hooks.stop_gate import StopCheckpoint
 
 
-class UnitTestGate(StopGate):
+class UnitTestGate(StopCheckpoint):
     tests_dir: Path = Path("tests", "unit")
     session_role: SessionRole = Field(default_factory=SessionRole)
 
     @classmethod
-    def gate_name(cls) -> str:
+    def identify(cls) -> str:
         return "unit-tests"
 
     @classmethod
@@ -40,11 +40,11 @@ class UnitTestGate(StopGate):
         self, payload: HookPayload
     ) -> Literal[ClaudeExitCode.SUCCESS, ClaudeExitCode.BLOCKING_ERROR]:
         request = payload
-        if not self._applies(request):
+        if not self._is_applicable(request):
             return ClaudeExitCode.SUCCESS
         return self._check(request.session_id)
 
-    def _applies(self, request: HookPayload) -> bool:
+    def _is_applicable(self, request: HookPayload) -> bool:
         role = self.session_role.of(request.session_id, Path(request.transcript_path))
         return (
             role == SessionRole.IMPLEMENTATION

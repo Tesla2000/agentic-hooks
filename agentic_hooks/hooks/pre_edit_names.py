@@ -14,11 +14,11 @@ class PreEditNameHook(EditHook):
     cache: Mapping[str, object] = Field(
         default_factory=lambda: {"type": DefaultCacheType().cache_type.value}
     )
-    model: str = "jev-1.13.0"
+    classifier: Mapping[str, object] = {"type": "jev"}
     checker: FileChecker = Field(
         default_factory=lambda data: NameChecker(
             cache_config=data["cache"],
-            model=data["model"],
+            classifier_config=data["classifier"],
         )
     )
 

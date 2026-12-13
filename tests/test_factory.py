@@ -11,11 +11,11 @@ from agentic_hooks.hooks.out_of_scope_edits_preventer import OutOfScopeEditsPrev
 from agentic_hooks.hooks.parallel_runner import ParallelRunnerHook
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
 from agentic_hooks.hooks.pre_edit_names import PreEditNameHook
-from agentic_hooks.hooks.stop_dto_methods import StopDtoHook
+from agentic_hooks.hooks.stop_dto_methods import DtoStopHook
 from agentic_hooks.hooks.stop_names import StopNameHook
 from agentic_hooks.hooks.stop_precommit import PrecommitGate
-from agentic_hooks.hooks.stop_pytest import StopPytestHook
-from agentic_hooks.hooks.stop_typeguard_actions import StopTypeguardActionsHook
+from agentic_hooks.hooks.stop_pytest import PytestStopHook
+from agentic_hooks.hooks.stop_typeguard_actions import TypeguardActionsStopHook
 from agentic_hooks.hooks.stop_unit_tests import UnitTestGate
 
 _EXPECTED: dict[HookType, type[Hook]] = {
@@ -25,10 +25,10 @@ _EXPECTED: dict[HookType, type[Hook]] = {
     HookType.PUBLIC_CLASS_HOOK: PublicClassHook,
     HookType.PRE_EDIT_DTO_HOOK: PreEditDtoHook,
     HookType.PRECOMMIT_GATE: PrecommitGate,
-    HookType.STOP_PYTEST_HOOK: StopPytestHook,
+    HookType.STOP_PYTEST_HOOK: PytestStopHook,
     HookType.UNIT_TEST_GATE: UnitTestGate,
-    HookType.STOP_DTO_HOOK: StopDtoHook,
-    HookType.STOP_BRANDED_ACTIONS_HOOK: StopTypeguardActionsHook,
+    HookType.STOP_DTO_HOOK: DtoStopHook,
+    HookType.STOP_BRANDED_ACTIONS_HOOK: TypeguardActionsStopHook,
     HookType.PRE_EDIT_NAME_HOOK: PreEditNameHook,
     HookType.STOP_NAME_HOOK: StopNameHook,
     HookType.PARALLEL_RUNNER_HOOK: ParallelRunnerHook,

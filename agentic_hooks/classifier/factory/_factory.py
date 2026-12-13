@@ -40,10 +40,6 @@ class ClassifierFactory[Verdicts: BaseModel](BaseModel):
                 from agentic_hooks.classifier import _openai  # ignore
 
                 return _openai.OpenAIClassifier.model_validate(arguments)
-            case ClassifierType.LITELLM:
-                from agentic_hooks.classifier import _litellm  # ignore
-
-                return _litellm.LiteLLMClassifier.model_validate(arguments)
             case _:
                 assert_never(type_)
 

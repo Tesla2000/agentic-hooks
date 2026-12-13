@@ -14,10 +14,10 @@ from agentic_hooks.classifier.cache._default_cache_type import DefaultCacheType
 from agentic_hooks.claude_exit_code import ClaudeExitCode
 from agentic_hooks.hooks._changed_python_files import ChangedPythonFiles
 from agentic_hooks.hooks.dto_method_check import CheckSuite, FileChecker
-from agentic_hooks.hooks.stop_gate import StopGate
+from agentic_hooks.hooks.stop_gate import StopCheckpoint
 
 
-class StopDtoHook(StopGate):
+class DtoStopHook(StopCheckpoint):
     cache: Mapping[str, object] = Field(
         default_factory=lambda: {"type": DefaultCacheType().cache_type.value}
     )
@@ -31,7 +31,7 @@ class StopDtoHook(StopGate):
     changed_files: ChangedPythonFiles = Field(default_factory=ChangedPythonFiles)
 
     @classmethod
-    def gate_name(cls) -> str:
+    def identify(cls) -> str:
         return "dto-methods"
 
     @classmethod
@@ -42,12 +42,12 @@ class StopDtoHook(StopGate):
         self, payload: HookPayload
     ) -> Literal[ClaudeExitCode.SUCCESS, ClaudeExitCode.BLOCKING_ERROR]:
         request = payload
-        messages = await self._messages()
+        messages = await self._gather_messages()
         if messages:
             return self.block(request.session_id, messages)
         return self.pass_gate(request.session_id)
 
-    async def _messages(self) -> str:
+    async def _gather_messages(self) -> str:
         project = self.project
         files = tuple(
             SourceFile(label=path, source=source)

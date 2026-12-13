@@ -21,8 +21,11 @@ class MysqlConnector(BaseSettings):
     database: str = "agentic_hooks"
     connect_timeout: int = 5
     schema_sql: str = (
-        "CREATE TABLE IF NOT EXISTS verdicts ("
-        "cache_key CHAR(64) PRIMARY KEY, cache_value TEXT NOT NULL)"
+        "CREATE TABLE IF NOT EXISTS verdict_events ("
+        "id BIGINT AUTO_INCREMENT PRIMARY KEY, "
+        "recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+        "cache_key CHAR(64) NOT NULL, cache_value TEXT NOT NULL, "
+        "INDEX verdict_events_lookup (cache_key, id))"
     )
 
     def connect(self) -> Connection | pymysql.MySQLError | OSError:

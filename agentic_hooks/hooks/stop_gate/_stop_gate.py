@@ -30,12 +30,12 @@ def _default_state_dir() -> Path:
     return Path(tempfile.gettempdir())
 
 
-class StopGate(Hook):
+class StopCheckpoint(Hook):
     project: Path = Field(default_factory=_default_project)
     state_dir: Path = Field(default_factory=_default_state_dir)
     runner: CommandRunner = Field(default_factory=CommandRunner)
     max_failures: int = 2
-    output_tail_lines: int = 80
+    tail_length: int = 80
     alarm_script: Path = Path(__file__).resolve().parents[1] / "notifier.py"
     alarm_timeout: float = 10
     stuck_note: str = (
@@ -52,7 +52,7 @@ class StopGate(Hook):
 
     @classmethod
     @abstractmethod
-    def gate_name(cls) -> str:
+    def identify(cls) -> str:
         """Short id used in counter and log file names."""
 
     @classmethod
@@ -60,15 +60,15 @@ class StopGate(Hook):
     def title(cls) -> str:
         """Human name shown in messages."""
 
-    def counter_path(self, session_id: str) -> Path:
-        return self.state_dir / f"claude-{self.gate_name()}-{session_id}.count"
+    def locate_counter(self, session_id: str) -> Path:
+        return self.state_dir / f"claude-{self.identify()}-{session_id}.count"
 
-    def log_path(self, session_id: str) -> Path:
-        return self.state_dir / f"claude-{self.gate_name()}-{session_id}.log"
+    def locate_log(self, session_id: str) -> Path:
+        return self.state_dir / f"claude-{self.identify()}-{session_id}.log"
 
     def pass_gate(self, session_id: str) -> Literal[ClaudeExitCode.SUCCESS]:
-        self.counter_path(session_id).unlink(missing_ok=True)
-        self.log_path(session_id).unlink(missing_ok=True)
+        self.locate_counter(session_id).unlink(missing_ok=True)
+        self.locate_log(session_id).unlink(missing_ok=True)
         return ClaudeExitCode.SUCCESS
 
     def block(
@@ -76,54 +76,57 @@ class StopGate(Hook):
     ) -> Literal[ClaudeExitCode.SUCCESS, ClaudeExitCode.BLOCKING_ERROR]:
         attempt = self._record_failure(session_id)
         self._save_output(session_id, output)
-        if attempt > self.max_failures:
-            return self._exhausted(output, attempt)
-        return self._stuck(session_id, output, attempt)
+        if attempt >= self.max_failures:
+            return self._report_exhausted(session_id, output, attempt)
+        return self._report_stuck(session_id, output, attempt)
 
     def alarm(self) -> None:
         self.runner.run(
             (sys.executable, str(self.alarm_script)), timeout=self.alarm_timeout
         )
 
-    def _exhausted(self, output: str, attempt: int) -> Literal[ClaudeExitCode.SUCCESS]:
+    def _report_exhausted(
+        self, session_id: str, output: str, attempt: int
+    ) -> Literal[ClaudeExitCode.SUCCESS]:
+        self.locate_counter(session_id).unlink(missing_ok=True)
         self.alarm()
         notice = self.exhausted_note.format(title=self.title(), attempts=attempt)
         sys.stderr.write(f"{self._tail(output)}\n\n{notice}\n")
         sys.stdout.write(json.dumps({"systemMessage": notice}) + "\n")
         return ClaudeExitCode.SUCCESS
 
-    def _stuck(
+    def _report_stuck(
         self, session_id: str, output: str, attempt: int
     ) -> Literal[ClaudeExitCode.BLOCKING_ERROR]:
         sys.stderr.write(
             f"{self.title()} failed (attempt {attempt}/{self.max_failures}). "
             "Fix the issues below before stopping.\n\n"
             f"{self._tail(output)}\n\n"
-            f"Full output saved to {self.log_path(session_id)} (read it if "
+            f"Full output saved to {self.locate_log(session_id)} (read it if "
             "the tail above is not enough).\n"
             f"{self.stuck_note}\n"
         )
         return ClaudeExitCode.BLOCKING_ERROR
 
-    def _failure_count(self, session_id: str) -> int:
+    def _count_failures(self, session_id: str) -> int:
         try:
-            return int(self.counter_path(session_id).read_text())
+            return int(self.locate_counter(session_id).read_text())
         except (OSError, ValueError):
             return 0
 
     def _record_failure(self, session_id: str) -> int:
-        count = self._failure_count(session_id) + 1
+        count = self._count_failures(session_id) + 1
         try:
-            self.counter_path(session_id).write_text(str(count))
+            self.locate_counter(session_id).write_text(str(count))
         except OSError:
             return count
         return count
 
     def _save_output(self, session_id: str, output: str) -> None:
         try:
-            self.log_path(session_id).write_text(output)
+            self.locate_log(session_id).write_text(output)
         except OSError:
             return
 
     def _tail(self, output: str) -> str:
-        return "\n".join(output.splitlines()[-self.output_tail_lines :])
+        return "\n".join(output.splitlines()[-self.tail_length :])

@@ -1,4 +1,6 @@
+import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -32,7 +34,7 @@ def _cache(tmp_path: Path, namespace: str = "q") -> SqliteCache:
 
 def test_a_value_is_read_back(tmp_path: Path) -> None:
     cache = _cache(tmp_path)
-    assert cache.put(_FILE, _Value(text="v")) is None
+    assert cache.set(_FILE, _Value(text="v")) is None
     assert cache.get(_FILE) == _Value(text="v")
 
 
@@ -40,23 +42,29 @@ def test_an_unknown_file_is_a_miss(tmp_path: Path) -> None:
     assert _cache(tmp_path).get(_FILE) is None
 
 
-def test_putting_again_replaces_the_value(tmp_path: Path) -> None:
+def test_the_latest_event_wins_and_no_event_is_replaced(tmp_path: Path) -> None:
     cache = _cache(tmp_path)
-    cache.put(_FILE, _Value(text="old"))
-    cache.put(_FILE, _Value(text="new"))
+    cache.set(_FILE, _Value(text="old"))
+    cache.set(_FILE, _Value(text="new"))
     assert cache.get(_FILE) == _Value(text="new")
+    with closing(sqlite3.connect(tmp_path / "c.sqlite3")) as connection:
+        rows = connection.execute("SELECT value FROM verdict_events ORDER BY id")
+        assert [json.loads(row[0]) for row in rows] == [
+            {"text": "old"},
+            {"text": "new"},
+        ]
 
 
 def test_formatting_does_not_change_the_key(tmp_path: Path) -> None:
     cache = _cache(tmp_path)
-    cache.put(_FILE, _Value(text="v"))
+    cache.set(_FILE, _Value(text="v"))
     assert cache.get(SourceFile(label="b.py", source="x   =   1  # note\n")) == _Value(
         text="v"
     )
 
 
 def test_questions_do_not_share_values(tmp_path: Path) -> None:
-    _cache(tmp_path, "one").put(_FILE, _Value(text="v"))
+    _cache(tmp_path, "one").set(_FILE, _Value(text="v"))
     assert _cache(tmp_path, "two").get(_FILE) is None
 
 
@@ -93,7 +101,7 @@ def test_a_database_that_cannot_open_is_a_failure_not_an_exception(
         connector=CacheConnector(path=blocker / "c.sqlite3"),
     )
     assert isinstance(cache.get(_FILE), CacheFailure)
-    assert isinstance(cache.put(_FILE, _Value(text="v")), CacheFailure)
+    assert isinstance(cache.set(_FILE, _Value(text="v")), CacheFailure)
 
 
 def test_a_database_that_is_not_sqlite_is_a_failure(tmp_path: Path) -> None:
@@ -103,7 +111,7 @@ def test_a_database_that_is_not_sqlite_is_a_failure(tmp_path: Path) -> None:
         model_provider=_Provider(), namespace="q", connector=CacheConnector(path=path)
     )
     assert isinstance(cache.get(_FILE), CacheFailure)
-    assert isinstance(cache.put(_FILE, _Value(text="v")), CacheFailure)
+    assert isinstance(cache.set(_FILE, _Value(text="v")), CacheFailure)
 
 
 def test_a_query_that_fails_is_a_failure(tmp_path: Path) -> None:
@@ -113,7 +121,7 @@ def test_a_query_that_fails_is_a_failure(tmp_path: Path) -> None:
     )
     cache = SqliteCache(model_provider=_Provider(), namespace="q", connector=connector)
     read = cache.get(_FILE)
-    write = cache.put(_FILE, _Value(text="v"))
+    write = cache.set(_FILE, _Value(text="v"))
     assert isinstance(read, CacheFailure)
     assert "no such table" in read.reason
     assert isinstance(write, CacheFailure)

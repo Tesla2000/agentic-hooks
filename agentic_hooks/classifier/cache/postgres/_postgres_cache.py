@@ -8,7 +8,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from agentic_hooks.classifier._source_file import SourceFile
 from agentic_hooks.classifier.cache._cache import Cache
-from agentic_hooks.classifier.cache._cache_entry import CacheEntry
 from agentic_hooks.classifier.cache._cache_failure import CacheFailure
 from agentic_hooks.classifier.cache._source_normalizer import SourceNormalizer
 from agentic_hooks.classifier.cache.postgres._postgres_connector import (
@@ -18,10 +17,6 @@ from agentic_hooks.classifier.cache.postgres._postgres_connector import (
 _SELECT = (
     "SELECT verdict FROM verdict_events WHERE check_name = %s AND code_hash = %s "
     "ORDER BY id DESC LIMIT 1"
-)
-_SELECT_MANY = (
-    "SELECT DISTINCT ON (code_hash) code_hash, verdict FROM verdict_events "
-    "WHERE check_name = %s AND code_hash = ANY(%s) ORDER BY code_hash, id DESC"
 )
 _INSERT = (
     "INSERT INTO verdict_events "
@@ -76,36 +71,6 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
             try:
                 with connection.cursor() as cursor:
                     cursor.execute(_INSERT, self._event(file, stored))
-            except psycopg.Error as exc:
-                return self._failure(exc)
-        return None
-
-    def _read_many(
-        self, files: tuple[SourceFile, ...]
-    ) -> tuple[str | None, ...] | CacheFailure:
-        connection = self.connector.connect()
-        if isinstance(connection, psycopg.Error | OSError):
-            return self._failure(connection)
-        keys = [self._key(file) for file in files]
-        with closing(connection):
-            try:
-                with connection.cursor() as cursor:
-                    cursor.execute(_SELECT_MANY, (self.namespace, keys))
-                    found = {str(row[0]): str(row[1]) for row in cursor.fetchall()}
-            except psycopg.Error as exc:
-                return self._failure(exc)
-        return tuple(found.get(key) for key in keys)
-
-    def _write_many(self, entries: tuple[CacheEntry, ...]) -> None | CacheFailure:
-        connection = self.connector.connect()
-        if isinstance(connection, psycopg.Error | OSError):
-            return self._failure(connection)
-        with closing(connection):
-            try:
-                with connection.cursor() as cursor:
-                    cursor.executemany(
-                        _INSERT, [self._event(e.file, e.stored) for e in entries]
-                    )
             except psycopg.Error as exc:
                 return self._failure(exc)
         return None

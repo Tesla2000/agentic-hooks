@@ -29,7 +29,6 @@ repos:
           - pydantic-settings>=2
           - typesafe-sdk
           - openai
-          - litellm
           - pymysql
           - types-PyMySQL
           - psycopg

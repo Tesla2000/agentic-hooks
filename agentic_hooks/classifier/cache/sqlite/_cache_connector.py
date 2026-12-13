@@ -20,8 +20,12 @@ class CacheConnector(BaseModel):
     path: Path = Field(default_factory=_default_path)
     schema_sql: str = (
         "PRAGMA journal_mode=WAL; "
-        "CREATE TABLE IF NOT EXISTS verdicts ("
-        "key TEXT PRIMARY KEY, value TEXT NOT NULL);"
+        "CREATE TABLE IF NOT EXISTS verdict_events ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+        "key TEXT NOT NULL, value TEXT NOT NULL); "
+        "CREATE INDEX IF NOT EXISTS verdict_events_lookup "
+        "ON verdict_events (key, id);"
     )
 
     def connect(self) -> sqlite3.Connection | sqlite3.Error | OSError:

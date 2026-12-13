@@ -120,7 +120,8 @@ class MysqlCursor:
         if sql.startswith("SELECT"):
             value = self._database.rows.get(params[0])
             self._row = None if value is None else (value,)
-        if sql.startswith("REPLACE"):
+        if sql.startswith("INSERT"):
+            self._database.events.append(params)
             self._database.rows[params[0]] = params[1]
 
     def fetchone(self) -> tuple[str] | None:
@@ -143,6 +144,7 @@ class MysqlDatabase:
 
     def __init__(self) -> None:
         self.rows: dict[str, str] = {}
+        self.events: list[tuple[str, ...]] = []
         self.executed: list[tuple[str, tuple[str, ...]]] = []
         self.connects: list[dict[str, object]] = []
         self.closed = 0

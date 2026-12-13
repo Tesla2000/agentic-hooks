@@ -39,7 +39,7 @@ def _cache() -> PostgresCache:
 def test_a_value_is_read_back(database: PostgresDatabase) -> None:
     cache = _cache()
     assert cache.get(_FILE) is None
-    assert cache.put(_FILE, _Value(text="v")) is None
+    assert cache.set(_FILE, _Value(text="v")) is None
     assert cache.get(_FILE) == _Value(text="v")
     assert set(database.urls) == {_URL}
     assert database.closed == len(database.urls)
@@ -67,7 +67,7 @@ def test_an_unreachable_server_is_a_failure_without_the_url(
     database.refuse = refusal(f"cannot reach {_URL}")
     expected = CacheFailure(reason=f"PostgreSQL {refusal.__name__}")
     assert _cache().get(_FILE) == expected
-    assert _cache().put(_FILE, _Value(text="v")) == expected
+    assert _cache().set(_FILE, _Value(text="v")) == expected
 
 
 @pytest.mark.parametrize("statement", ["CREATE", "SELECT", "INSERT"])
@@ -76,7 +76,7 @@ def test_a_failing_statement_is_a_failure(
 ) -> None:
     database.fail_on = statement
     cache = _cache()
-    results = (cache.get(_FILE), cache.put(_FILE, _Value(text="v")))
+    results = (cache.get(_FILE), cache.set(_FILE, _Value(text="v")))
     assert CacheFailure(reason="PostgreSQL ProgrammingError") in results
 
 
@@ -96,38 +96,7 @@ def test_losing_the_race_to_create_the_table_is_not_a_failure(
     database: PostgresDatabase,
 ) -> None:
     database.fail_on, database.error = "CREATE", psycopg.errors.UniqueViolation
-    assert _cache().put(_FILE, _Value(text="v")) is None
-
-
-def test_many_values_share_one_connection(database: PostgresDatabase) -> None:
-    cache = _cache()
-    other = SourceFile(label="b.py", source="y = 2\n")
-    values = (_Value(text="a"), _Value(text="b"))
-    assert cache.put_many((_FILE, other), values) is None
-    assert cache.get_many((_FILE, other)) == values
-    assert len(database.urls) == 2
-
-
-@pytest.mark.parametrize("statement", ["SELECT", "INSERT"])
-def test_a_failing_bulk_statement_is_a_failure(
-    database: PostgresDatabase, statement: str
-) -> None:
-    database.fail_on = statement
-    cache = _cache()
-    results = (
-        cache.get_many((_FILE,)),
-        cache.put_many((_FILE,), (_Value(text="v"),)),
-    )
-    assert CacheFailure(reason="PostgreSQL ProgrammingError") in results
-
-
-def test_bulk_access_to_an_unreachable_server_is_a_failure(
-    database: PostgresDatabase,
-) -> None:
-    database.refuse = OSError("down")
-    expected = CacheFailure(reason="PostgreSQL OSError")
-    assert _cache().get_many((_FILE,)) == expected
-    assert _cache().put_many((_FILE,), (_Value(text="v"),)) == expected
+    assert _cache().set(_FILE, _Value(text="v")) is None
 
 
 def test_every_write_adds_an_event_and_the_latest_wins(
@@ -135,8 +104,8 @@ def test_every_write_adds_an_event_and_the_latest_wins(
 ) -> None:
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", "/project")
     cache = _cache()
-    cache.put(SourceFile(label="a.py", source="x = 1  # old\n"), _Value(text="a"))
-    cache.put(SourceFile(label="b.py", source="x=1\n"), _Value(text="b"))
+    cache.set(SourceFile(label="a.py", source="x = 1  # old\n"), _Value(text="a"))
+    cache.set(SourceFile(label="b.py", source="x=1\n"), _Value(text="b"))
     assert [row[2:5] for row in database.rows] == [
         ("x = 1", "a.py", "/project"),
         ("x = 1", "b.py", "/project"),

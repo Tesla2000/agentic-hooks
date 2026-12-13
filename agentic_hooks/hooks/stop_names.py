@@ -10,24 +10,24 @@ from agentic_hooks.claude_exit_code import ClaudeExitCode
 from agentic_hooks.hooks._changed_python_files import ChangedPythonFiles
 from agentic_hooks.hooks.dto_method_check import FileChecker
 from agentic_hooks.hooks.name_check import NameChecker
-from agentic_hooks.hooks.stop_gate import StopGate
+from agentic_hooks.hooks.stop_gate import StopCheckpoint
 
 
-class StopNameHook(StopGate):
+class StopNameHook(StopCheckpoint):
     cache: Mapping[str, object] = Field(
         default_factory=lambda: {"type": DefaultCacheType().cache_type.value}
     )
-    model: str = "jev-1.13.0"
+    classifier: Mapping[str, object] = {"type": "jev"}
     checker: FileChecker = Field(
         default_factory=lambda data: NameChecker(
             cache_config=data["cache"],
-            model=data["model"],
+            classifier_config=data["classifier"],
         )
     )
     changed_files: ChangedPythonFiles = Field(default_factory=ChangedPythonFiles)
 
     @classmethod
-    def gate_name(cls) -> str:
+    def identify(cls) -> str:
         return "names"
 
     @classmethod

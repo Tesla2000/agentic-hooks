@@ -17,14 +17,14 @@ from claude_code_payloads import HookPayload
 
 from agentic_hooks.claude_exit_code import ClaudeExitCode
 from agentic_hooks.hooks._command_result import CommandResult
-from agentic_hooks.hooks.stop_gate import StopGate
+from agentic_hooks.hooks.stop_gate import StopCheckpoint
 
 
-class GitUnavailable(RuntimeError):
+class _GitUnavailable(RuntimeError):
     """git could not list the changed files, so the gate cannot decide."""
 
 
-class PrecommitGate(StopGate):
+class PrecommitGate(StopCheckpoint):
     command: tuple[str, ...] = (
         "uv",
         "run",
@@ -39,27 +39,27 @@ class PrecommitGate(StopGate):
     )
 
     @classmethod
-    def gate_name(cls) -> str:
+    def identify(cls) -> str:
         return "precommit"
 
     @classmethod
     def title(cls) -> str:
         return "pre-commit"
 
-    def changed_files(self) -> list[str]:
+    def list_changed_files(self) -> list[str]:
         names = [
             name
             for arguments in self.git_commands
-            for name in self._git_names(arguments)
+            for name in self._list_git_names(arguments)
         ]
         return sorted({name for name in names if (self.project / name).is_file()})
 
-    def _git_names(self, arguments: tuple[str, ...]) -> list[str]:
+    def _list_git_names(self, arguments: tuple[str, ...]) -> list[str]:
         result = self.runner.run(("git", *arguments), cwd=self.project)
         if result is None:
-            raise GitUnavailable("git could not run")
+            raise _GitUnavailable("git could not run")
         if result.returncode != 0:
-            raise GitUnavailable(
+            raise _GitUnavailable(
                 f"git {' '.join(arguments)} failed: {result.stderr.strip()}"
             )
         return [line for line in result.stdout.splitlines() if line]
@@ -68,7 +68,7 @@ class PrecommitGate(StopGate):
         self, payload: HookPayload
     ) -> Literal[ClaudeExitCode.SUCCESS, ClaudeExitCode.BLOCKING_ERROR]:
         session_id = payload.session_id
-        files = self.changed_files()
+        files = self.list_changed_files()
         if not files or not (self.project / self.config).is_file():
             return self.pass_gate(session_id)
         return self._check(session_id, files)

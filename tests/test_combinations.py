@@ -55,14 +55,6 @@ def classifier(
                 "base_url": chat_server.url,
             }
             return _Setup(config, lambda: len(chat_server.requests))
-        case ClassifierType.LITELLM:
-            config = {
-                "type": "litellm",
-                "model": "openai/test-model",
-                "api_key": "key",  # pragma: allowlist secret
-                "base_url": chat_server.url,
-            }
-            return _Setup(config, lambda: len(chat_server.requests))
         case _:
             assert_never(type_)
 
@@ -82,7 +74,9 @@ def cache(
 
             def stored() -> int:
                 with closing(sqlite3.connect(path)) as connection:
-                    row = connection.execute("SELECT COUNT(*) FROM verdicts").fetchone()
+                    row = connection.execute(
+                        "SELECT COUNT(*) FROM verdict_events"
+                    ).fetchone()
                 return int(row[0])
 
             return _Setup({"type": "sqlite", "connector": {"path": str(path)}}, stored)
@@ -91,7 +85,7 @@ def cache(
                 "type": "mysql",
                 "connector": {"host": "db.example"},
             }
-            return _Setup(config, lambda: len(mysql_database.rows))
+            return _Setup(config, lambda: len(mysql_database.events))
         case CacheType.POSTGRES:
             config = {
                 "type": "postgres",

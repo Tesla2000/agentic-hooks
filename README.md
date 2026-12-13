@@ -31,10 +31,10 @@ After changing this repository, bump `version` in `.claude-plugin/plugin.json` a
 `hooks/hooks.json` registers one command per Claude Code event. Each command runs:
 
 ```
-uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra typesafe --extra postgres python -m agentic_hooks --hooks "<json>"
+uv run --project "${CLAUDE_PLUGIN_ROOT}" ${<ENV>_EXTRAS:---extra typesafe --extra postgres} python -m agentic_hooks --hooks "<json>"
 ```
 
-The `<json>` is a list of hook configs. It comes from an environment variable when one is set, and otherwise from the file in `hooks/configs/`:
+`<ENV>` is the event's environment override from the table below. The `<json>` is a list of hook configs. It comes from that variable when it is set, and otherwise from the file in `hooks/configs/`:
 
 | Event and matcher | Environment override | Default config |
 | --- | --- | --- |
@@ -49,13 +49,12 @@ The configs are plain JSON, so you can read them as examples. Every hook config 
 
 ### Optional packages
 
-The plugin installs the `typesafe` and `postgres` extras. A classifier or cache whose package is missing is not offered, and asking for it fails with an error that names the package. To use another one, add its extra to the commands in `hooks/hooks.json`, or run the hooks with `--all-extras` when developing:
+The plugin installs the `typesafe` and `postgres` extras. A classifier or cache whose package is missing is not offered, and asking for it fails with an error that names the package. To use another one, set the event's extras variable, its override name plus `_EXTRAS` (for example `AGENTIC_HOOKS_STOP_EXTRAS`), to the full list of `--extra` flags (default `--extra typesafe --extra postgres`), for example `AGENTIC_HOOKS_STOP_EXTRAS="--extra openai --extra mysql"`. Each event is set on its own. Pair it with that event's config variable, whose `classifier` and `cache` keys pick the implementation. Or run the hooks with `--all-extras` when developing:
 
 | Extra | Package | Enables |
 | --- | --- | --- |
 | `typesafe` | `typesafe-sdk` | classifier `jev` (default) |
 | `openai` | `openai` | classifier `openai` |
-| `litellm` | `litellm` | classifier `litellm` |
 | `mysql` | `pymysql` | cache `mysql` |
 | `postgres` | `psycopg` | cache `postgres` (default when `POSTGRES_URL` is set) |
 
@@ -87,12 +86,12 @@ Edit checks. The edit hooks read the file as it will be after the edit. They ski
 
 Classifiers and caches. The DTO, name and branded-action hooks ask a classifier a question about each class or action, and cache the answer. Their `classifier` and `cache` keys choose the implementation:
 
-- `classifier`: `{"type": "jev"}` (default, TypeSafe `system_one`, reads `TYPESAFE_API_KEY`), `{"type": "openai", "model": ..., "api_key": ..., "base_url": ...}`, or `{"type": "litellm", "model": ..., "api_key": ..., "base_url": ...}`. For `openai` and `litellm`, a `True` answer counts as probability 1.0 and `False` as 0.0.
+- `classifier`: `{"type": "jev"}` (default, TypeSafe `system_one`, reads `TYPESAFE_API_KEY`), `{"type": "openai", "model": ..., "api_key": ..., "base_url": ..., "prompt_cache": true, "prompt_cache_key": ...}`. For `openai`, `api_key` falls back to `OPENAI_API_KEY` and `base_url` to `OPENAI_BASE_URL`, so both can come from the environment. Requests send `prompt_cache_key` (derived from the instruction unless you set it) so OpenAI's prompt cache can reuse the shared instruction; set `prompt_cache` to `false` for a server that rejects the parameter. This is separate from the `cache` below, which stores the verdicts. A `True` answer counts as probability 1.0 and `False` as 0.0.
 - `cache`: `{"type": "postgres", "connector": {...}}` (default when `POSTGRES_URL` is set; the connector reads `POSTGRES_URL` and `POSTGRES_CONNECT_TIMEOUT`, and an unreachable database blocks the check), `{"type": "sqlite"}` (default otherwise, `$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`; set `connector.path` to change it), or `{"type": "mysql", "connector": {...}}`. The MySQL connector reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` and `MYSQL_CONNECT_TIMEOUT` when the config does not set them, and the database must exist.
 
 A cache entry is found by the normalized source (formatting and comments removed) and the name of the check, such as `ClassCriteria`. The prompt, the classifier and its model are not part of it, so changing any of them returns the old answers until the stored ones are removed or you use another database.
 
-The `postgres` cache is an append-only event log, `verdict_events`: each new answer adds a row with `recorded_at`, `check_name`, `code_hash`, the normalized `code`, the file (`label`), the `project` and the `verdict`. Reads take the latest row. A cache hit adds nothing.
+A cache has two methods, `get` and `set`. `set` adds a value to the end of that entry's sequence and never changes or deletes an earlier one. `get` returns the last value, so the newest wins and the older ones stay as the history. Every cache stores the sequence as rows of a `verdict_events` table. A cache hit adds nothing. The `postgres` rows hold `recorded_at`, `check_name`, `code_hash`, the normalized `code`, the file (`label`), the `project` and the `verdict`. The `sqlite` and `mysql` rows hold `recorded_at`, the key and the value. Databases written by an earlier version keep their old `verdicts` table, which is no longer read.
 
 ### out_of_scope_edits_preventer
 
@@ -142,18 +141,18 @@ PreToolUse on edits. It checks the edited file with the DTO method check (see [C
 
 ### pre_edit_name_hook
 
-PreToolUse on edits. A method name must be verb-based; a class, field or property name must be noun-based. A single-word name is looked up in WordNet (downloaded once to `.claude/cache/nltk_data`): a method needs a base-form verb, other names a noun. For names of several words, and words WordNet does not know, Jev only scores how likely each name is to read as a verb, and a name passes when the form it must have reaches `threshold` (default 0.35). Jev gets the name alone, one request per uncached name, and the answer is cached per name. `model_` names are skipped, and `is_`, `has_` and `can_` names are accepted. Dunders, validators and property setters and deleters are skipped. Every class in the edited file is checked, so existing names can block an edit. It takes `model` and `cache` keys.
+PreToolUse on edits. A method name must be verb-based; a class, field or property name must be noun-based. A single-word name is looked up in WordNet (downloaded once to `.claude/cache/nltk_data`): a method needs a base-form verb, other names a noun. For names of several words, and words WordNet does not know, the classifier only scores how likely each name is to read as a verb, and a name passes when the form it must have reaches `threshold` (default 0.35). The classifier gets the name alone, one request per distinct uncached name, and the answer is cached per name. `model_` names are skipped, and `is_`, `has_` and `can_` names are accepted. Dunders, validators and property setters and deleters are skipped. Every class in the edited file is checked, so existing names can block an edit. It takes `classifier` and `cache` keys.
 
 ```json
-{"type": "pre_edit_name_hook", "model": "jev-1.13.0"}
+{"type": "pre_edit_name_hook", "classifier": {"type": "jev"}}
 ```
 
 ### stop_name_hook
 
-Stop gate. The name check of `pre_edit_name_hook` on every changed Python file. It fails closed. It takes `model` and `cache` keys.
+Stop gate. The name check of `pre_edit_name_hook` on every changed Python file. It fails closed. It takes `classifier` and `cache` keys.
 
 ```json
-{"type": "stop_name_hook", "model": "jev-1.13.0"}
+{"type": "stop_name_hook", "classifier": {"type": "jev"}}
 ```
 
 ### precommit_gate
@@ -228,3 +227,22 @@ Continuous integration (`.github/workflows/`) runs the tests with coverage, the 
 ## License
 
 See [LICENSE](LICENSE).
+
+## Setting a cached verdict by hand
+
+`python -m agentic_hooks.cache_set` appends one verdict to a check's cache, so a classifier answer you disagree with can be corrected. It inserts a new event and never touches an old one; the next check reads the newest as the answer. It is for the user only: deny it to Claude with `Bash(*agentic_hooks.cache_set*)` under `permissions.deny`.
+
+```
+uv run --project "$CLAUDE_PLUGIN_ROOT" --extra postgres python -m agentic_hooks.cache_set \
+  --check names --source max_level --verdict '{"verb": 0.4}'
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--check` | `names`, `classes`, `validators` or `actions`: the check whose answer changes. |
+| `--source` | What the check asks about: a name for `names`, the class source for the others. Formatting and comments do not matter. |
+| `--verdict` | The new answer as JSON of the check's verdict model. For `names` that is `{"verb": <probability>}`, so a 60-40 noun-verb split is `{"verb": 0.4}`. |
+| `--cache` | The cache config as JSON. Default: `postgres` when `POSTGRES_URL` is set, `sqlite` otherwise. |
+
+The command prints the verdict it read back, and exits 1 when the verdict does not fit the model or the database fails.
+
