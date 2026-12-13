@@ -104,22 +104,22 @@ def test_every_installed_cache_is_available() -> None:
 def test_a_cache_whose_package_is_missing_is_not_available(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _without(monkeypatch, "pymysql")
+    _without(monkeypatch, "aiomysql")
     assert CacheType.installed() == (CacheType.SQLITE, CacheType.POSTGRES)
 
 
 def test_asking_for_a_cache_whose_package_is_missing_lists_what_can_be_built(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _without(monkeypatch, "pymysql")
-    with pytest.raises(ValueError, match="mysql needs the pymysql package.*sqlite"):
+    _without(monkeypatch, "aiomysql")
+    with pytest.raises(ValueError, match="mysql needs the aiomysql package.*sqlite"):
         _create({"type": "mysql"})
 
 
 def test_a_missing_package_does_not_stop_the_other_cache(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _without(monkeypatch, "pymysql")
+    _without(monkeypatch, "aiomysql")
     assert isinstance(_create({"type": "sqlite"}), SqliteCache)
 
 

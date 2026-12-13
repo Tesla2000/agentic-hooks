@@ -1,7 +1,6 @@
-import pymysql
+import aiomysql
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pymysql.connections import Connection
 
 
 class MysqlConnector(BaseSettings):
@@ -28,23 +27,23 @@ class MysqlConnector(BaseSettings):
         "INDEX verdict_events_lookup (cache_key, id))"
     )
 
-    def connect(self) -> Connection | pymysql.MySQLError | OSError:
+    async def connect(self) -> aiomysql.Connection | aiomysql.MySQLError | OSError:
         try:
-            connection = pymysql.connect(
+            connection = await aiomysql.connect(
                 host=self.host,
                 port=self.port,
                 user=self.user,
                 password=self.password.get_secret_value(),
-                database=self.database,
+                db=self.database,
                 connect_timeout=self.connect_timeout,
                 autocommit=True,
             )
-        except (pymysql.MySQLError, OSError) as exc:
+        except (aiomysql.MySQLError, OSError) as exc:
             return exc
         try:
-            with connection.cursor() as cursor:
-                cursor.execute(self.schema_sql)
-        except pymysql.MySQLError as exc:
+            async with connection.cursor() as cursor:
+                await cursor.execute(self.schema_sql)
+        except aiomysql.MySQLError as exc:
             connection.close()
             return exc
         return connection

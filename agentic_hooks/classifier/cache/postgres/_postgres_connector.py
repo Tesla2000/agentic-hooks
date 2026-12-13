@@ -28,9 +28,9 @@ class PostgresConnector(BaseSettings):
         "ON verdict_events (check_name, code_hash, id)"
     )
 
-    def connect(self) -> psycopg.Connection | psycopg.Error | OSError:
+    async def connect(self) -> psycopg.AsyncConnection | psycopg.Error | OSError:
         try:
-            connection = psycopg.connect(
+            connection = await psycopg.AsyncConnection.connect(
                 self.url.get_secret_value(),
                 connect_timeout=self.connect_timeout,
                 autocommit=True,
@@ -38,11 +38,11 @@ class PostgresConnector(BaseSettings):
         except (psycopg.Error, OSError) as exc:
             return exc
         try:
-            with connection.cursor() as cursor:
-                cursor.execute(self.schema_sql.encode())
+            async with connection.cursor() as cursor:
+                await cursor.execute(self.schema_sql.encode())
         except (psycopg.errors.UniqueViolation, psycopg.errors.DuplicateTable):
             return connection  # another connection created the table first
         except psycopg.Error as exc:
-            connection.close()
+            await connection.close()
             return exc
         return connection

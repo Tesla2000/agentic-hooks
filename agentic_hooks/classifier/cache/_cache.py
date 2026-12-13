@@ -20,20 +20,20 @@ class Cache[Value: BaseModel](BaseModel, ABC):
 
     model_provider: InstanceOf[ModelProvider[Value]]
 
-    def get(self, file: SourceFile) -> Value | None | CacheFailure:
-        stored = self._read(file)
+    async def get(self, file: SourceFile) -> Value | None | CacheFailure:
+        stored = await self._read(file)
         if stored is None or isinstance(stored, CacheFailure):
             return stored
         return self._parse(stored)
 
-    def set(self, file: SourceFile, value: Value) -> None | CacheFailure:
-        return self._write(file, value.model_dump_json())
+    async def put(self, file: SourceFile, value: Value) -> None | CacheFailure:
+        return await self._write(file, value.model_dump_json())
 
     @abstractmethod
-    def _read(self, file: SourceFile) -> str | None | CacheFailure: ...
+    async def _read(self, file: SourceFile) -> str | None | CacheFailure: ...
 
     @abstractmethod
-    def _write(self, file: SourceFile, stored: str) -> None | CacheFailure: ...
+    async def _write(self, file: SourceFile, stored: str) -> None | CacheFailure: ...
 
     def _parse(self, stored: str) -> Value | None:
         try:

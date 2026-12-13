@@ -1,8 +1,10 @@
+import asyncio
 import os
 import sqlite3
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+import aiosqlite
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 
 def _default_path() -> Path:
@@ -27,12 +29,18 @@ class CacheConnector(BaseModel):
         "CREATE INDEX IF NOT EXISTS verdict_events_lookup "
         "ON verdict_events (key, id);"
     )
+    _schema_lock: asyncio.Lock = PrivateAttr(default_factory=asyncio.Lock)
 
-    def connect(self) -> sqlite3.Connection | sqlite3.Error | OSError:
+    async def connect(self) -> aiosqlite.Connection | sqlite3.Error | OSError:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            connection = sqlite3.connect(self.path, isolation_level=None)
-            connection.executescript(self.schema_sql)
+            connection = await aiosqlite.connect(self.path, isolation_level=None)
         except (sqlite3.Error, OSError) as exc:
+            return exc
+        try:
+            async with self._schema_lock:
+                await connection.executescript(self.schema_sql)
+        except sqlite3.Error as exc:
+            await connection.close()
             return exc
         return connection

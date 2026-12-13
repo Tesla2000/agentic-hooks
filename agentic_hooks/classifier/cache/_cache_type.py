@@ -20,7 +20,7 @@ class CacheType(str, Enum):
 
 
 _PACKAGES = {
-    CacheType.SQLITE: "sqlite3",
-    CacheType.MYSQL: "pymysql",
+    CacheType.SQLITE: "aiosqlite",
+    CacheType.MYSQL: "aiomysql",
     CacheType.POSTGRES: "psycopg",
 }

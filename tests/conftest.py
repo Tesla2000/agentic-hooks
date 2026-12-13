@@ -2,8 +2,8 @@ import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
+import aiomysql
 import psycopg
-import pymysql
 import pytest
 
 from tests.chat_server import ChatServer
@@ -37,7 +37,7 @@ def chat_server() -> Iterator[ChatServer]:
 def mysql_database(monkeypatch: pytest.MonkeyPatch) -> MysqlDatabase:
     """A table that stands in for any MySQL server a cache connects to."""
     database = MysqlDatabase()
-    monkeypatch.setattr(pymysql, "connect", database.connect)
+    monkeypatch.setattr(aiomysql, "connect", database.connect)
     return database
 
 
@@ -45,5 +45,5 @@ def mysql_database(monkeypatch: pytest.MonkeyPatch) -> MysqlDatabase:
 def postgres_database(monkeypatch: pytest.MonkeyPatch) -> PostgresDatabase:
     """A table that stands in for any PostgreSQL server a cache connects to."""
     database = PostgresDatabase()
-    monkeypatch.setattr(psycopg, "connect", database.connect)
+    monkeypatch.setattr(psycopg.AsyncConnection, "connect", database.connect)
     return database

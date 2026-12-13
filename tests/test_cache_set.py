@@ -1,119 +1,123 @@
 import json
 import runpy
 import sys
-from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
 from pydantic import BaseModel
 
-from agentic_hooks.cache_set import CacheSetCli, VerdictRecorder, VerdictTopic
 from agentic_hooks.classifier import SourceFile
-from agentic_hooks.classifier.cache import Cache, CacheFailure
-from agentic_hooks.classifier.cache.factory import CacheFactory
-from agentic_hooks.hooks.name_check._name_form import NameForm
+from agentic_hooks.classifier.cache.mysql import MysqlCache, MysqlCacheSetCli
+from agentic_hooks.classifier.cache.postgres import PostgresCache, PostgresCacheSetCli
+from agentic_hooks.classifier.cache.sqlite import SqliteCache, SqliteCacheSetCli
+from agentic_hooks.classifier.cache.sqlite._cache_connector import CacheConnector
+from agentic_hooks.hooks.name_check import NameForm, NameFormProvider
+
+_PROVIDER = "agentic_hooks.hooks.name_check.NameFormProvider"
 
 
-def _config(tmp_path: Path) -> dict[str, object]:
-    return {"type": "sqlite", "connector": {"path": str(tmp_path / "c.sqlite3")}}
-
-
-def _read_name(tmp_path: Path, name: str) -> NameForm | None:
-    cache = CacheFactory[NameForm]().create_cache(
-        {
-            **_config(tmp_path),
-            "model_provider": VerdictTopic.NAMES.verdict_provider,
-            "namespace": VerdictTopic.NAMES.cache_namespace,
-        }
+def _cli(path: Path, verdict: str, source: str = "x") -> SqliteCacheSetCli:
+    return SqliteCacheSetCli(
+        model_provider=_PROVIDER,  # type: ignore[arg-type]
+        namespace="NameForm",
+        source=source,
+        verdict=verdict,
+        connector=CacheConnector(path=path),
     )
-    stored = cache.get(SourceFile(label="a.py", source=name))
-    assert isinstance(stored, NameForm)
-    return stored
 
 
-@pytest.mark.parametrize("topic", list(VerdictTopic))
-def test_every_topic_has_a_namespace_and_provider(topic: VerdictTopic) -> None:
-    assert topic.cache_namespace
-    assert topic.verdict_provider.get_model()
-
-
-def test_a_recorded_verdict_is_what_the_check_reads(tmp_path: Path) -> None:
-    result = VerdictRecorder().record(
-        VerdictTopic.NAMES, "max_level", '{"verb": 0.4}', _config(tmp_path)
+async def _read_name(path: Path, name: str) -> BaseModel | None:
+    cache = SqliteCache[BaseModel](
+        model_provider=NameFormProvider(),
+        namespace="NameForm",
+        connector=CacheConnector(path=path),
     )
-    assert json.loads(result) == {"verb": 0.4}
-    assert _read_name(tmp_path, "max_level") == NameForm(verb=0.4)
+    return await cache.get(SourceFile(label="a.py", source=name))
 
 
-def test_the_last_recorded_verdict_wins(tmp_path: Path) -> None:
-    recorder = VerdictRecorder()
-    recorder.record(VerdictTopic.NAMES, "x", '{"verb": 0.1}', _config(tmp_path))
-    recorder.record(VerdictTopic.NAMES, "x", '{"verb": 0.9}', _config(tmp_path))
-    assert _read_name(tmp_path, "x") == NameForm(verb=0.9)
-
-
-def test_a_verdict_that_does_not_fit_the_model_is_refused(tmp_path: Path) -> None:
-    result = VerdictRecorder().record(
-        VerdictTopic.NAMES, "x", '{"noun": 1}', _config(tmp_path)
-    )
-    assert result.startswith("Failed")
-
-
-def test_a_cache_that_cannot_be_built_is_refused(tmp_path: Path) -> None:
-    result = VerdictRecorder().record(
-        VerdictTopic.NAMES, "x", '{"verb": 1}', {"type": "nope"}
-    )
-    assert result.startswith("Failed")
-
-
-def test_an_unwritable_cache_is_reported(tmp_path: Path) -> None:
-    blocked = tmp_path / "file"
-    blocked.write_text("")
-    config = {"type": "sqlite", "connector": {"path": str(blocked / "c.sqlite3")}}
-    result = VerdictRecorder().record(VerdictTopic.NAMES, "x", '{"verb": 1}', config)
-    assert result.startswith("Failed")
-
-
-def test_the_command_prints_the_stored_verdict(
+async def test_a_set_verdict_is_what_the_check_reads(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    cli = CacheSetCli(
-        check=VerdictTopic.NAMES,
-        source="x",
-        verdict='{"verb": 0.4}',
-        cache=_config(tmp_path),
-    )
-    with pytest.raises(SystemExit) as exit_info:
-        cli.cli_cmd()
-    assert exit_info.value.code == 0
+    path = tmp_path / "c.sqlite3"
+    await _cli(path, '{"verb": 0.4}', "max_level").cli_cmd()
     assert json.loads(capsys.readouterr().out) == {"verb": 0.4}
+    assert await _read_name(path, "max_level") == NameForm(verb=0.4)
 
 
-def test_the_command_exits_one_on_failure(
+async def test_the_last_set_verdict_wins(tmp_path: Path) -> None:
+    path = tmp_path / "c.sqlite3"
+    await _cli(path, '{"verb": 0.1}').cli_cmd()
+    await _cli(path, '{"verb": 0.9}').cli_cmd()
+    assert await _read_name(path, "x") == NameForm(verb=0.9)
+
+
+async def test_a_verdict_that_does_not_fit_the_model_exits_one(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    cli = CacheSetCli(
-        check=VerdictTopic.NAMES,
-        source="x",
-        verdict="{}",
-        cache=_config(tmp_path),
-    )
     with pytest.raises(SystemExit) as exit_info:
-        cli.cli_cmd()
+        await _cli(tmp_path / "c.sqlite3", '{"noun": 1}').cli_cmd()
     assert exit_info.value.code == 1
     assert capsys.readouterr().out.startswith("Failed")
 
 
-def test_the_default_cache_is_chosen_from_the_environment(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_an_unwritable_cache_exits_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.delenv("POSTGRES_URL", raising=False)
-    cli = CacheSetCli(check=VerdictTopic.NAMES, source="x", verdict="{}")
-    assert cli.cache == {"type": "sqlite"}
+    blocked = tmp_path / "file"
+    blocked.write_text("")
+    with pytest.raises(SystemExit) as exit_info:
+        await _cli(blocked / "c.sqlite3", '{"verb": 1}').cli_cmd()
+    assert exit_info.value.code == 1
+    assert capsys.readouterr().out.startswith("Failed")
 
 
-def test_the_module_runs_from_the_command_line(
+def test_every_kind_of_cache_builds_its_own_cache() -> None:
+    options = {
+        "model_provider": _PROVIDER,
+        "namespace": "NameForm",
+        "source": "x",
+        "verdict": "{}",
+    }
+    sqlite = SqliteCacheSetCli(**options)  # type: ignore[arg-type]
+    mysql = MysqlCacheSetCli(**options)  # type: ignore[arg-type]
+    postgres = PostgresCacheSetCli(**options)  # type: ignore[arg-type]
+    assert isinstance(sqlite.create_cache(), SqliteCache)
+    assert isinstance(mysql.create_cache(), MysqlCache)
+    assert isinstance(postgres.create_cache(), PostgresCache)
+    assert postgres.create_cache().namespace == "NameForm"  # type: ignore[attr-defined]
+
+
+async def test_the_sqlite_module_runs_from_the_command_line(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "c.sqlite3"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "put_manually",
+            "--model-provider",
+            _PROVIDER,
+            "--namespace",
+            "NameForm",
+            "--source",
+            "x",
+            "--verdict",
+            '{"verb": 0.4}',
+            "--connector.path",
+            str(path),
+        ],
+    )
+    runpy.run_module("agentic_hooks.classifier.cache.sqlite", run_name="__main__")
+    assert json.loads(capsys.readouterr().out) == {"verb": 0.4}
+    assert await _read_name(path, "x") == NameForm(verb=0.4)
+
+
+@pytest.mark.parametrize("kind", ["mysql", "postgres"])
+def test_a_database_that_cannot_be_reached_exits_one(
+    kind: str,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -121,45 +125,29 @@ def test_the_module_runs_from_the_command_line(
         sys,
         "argv",
         [
-            "cache_set",
-            "--check",
-            "names",
+            "put_manually",
+            "--model-provider",
+            _PROVIDER,
+            "--namespace",
+            "NameForm",
             "--source",
             "x",
             "--verdict",
             '{"verb": 0.4}',
-            "--cache",
-            json.dumps(_config(tmp_path)),
+            "--connector.connect-timeout",
+            "1",
         ],
     )
     with pytest.raises(SystemExit) as exit_info:
-        runpy.run_module("agentic_hooks.cache_set", run_name="__main__")
-    assert exit_info.value.code == 0
-    assert json.loads(capsys.readouterr().out) == {"verb": 0.4}
+        runpy.run_module(f"agentic_hooks.classifier.cache.{kind}", run_name="__main__")
+    assert exit_info.value.code == 1
+    assert capsys.readouterr().out.startswith("Failed")
 
 
-class _ForgetfulCache(Cache[NameForm]):
-    def _read(self, file: SourceFile) -> str | None | CacheFailure:
-        return None
-
-    def _write(self, file: SourceFile, stored: str) -> None | CacheFailure:
-        return None
-
-
-class _ForgetfulFactory(CacheFactory[BaseModel]):
-    def create_cache(self, config: Mapping[str, object]) -> Cache[BaseModel]:
-        return _ForgetfulCache(model_provider=VerdictTopic.NAMES.verdict_provider)  # type: ignore[arg-type,return-value]
-
-
-def test_a_verdict_that_cannot_be_read_back_is_reported() -> None:
-    result = VerdictRecorder(cache_factory=_ForgetfulFactory()).record(
-        VerdictTopic.NAMES, "x", '{"verb": 1}', {}
-    )
-    assert result.startswith("Failed")
-
-
-def test_importing_the_module_does_not_run_it() -> None:
+@pytest.mark.parametrize("kind", ["sqlite", "mysql", "postgres"])
+def test_importing_the_module_does_not_run_it(kind: str) -> None:
     namespace = runpy.run_module(
-        "agentic_hooks.cache_set.__main__", run_name="agentic_hooks.imported"
+        f"agentic_hooks.classifier.cache.{kind}.__main__",
+        run_name="agentic_hooks.imported",
     )
-    assert "CacheSetCli" in namespace
+    assert any(name.endswith("CacheSetCli") for name in namespace)

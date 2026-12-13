@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "aiosqlite>=0.22.1",
     "claude-code-payloads",
     "nltk>=3.10.4",
     "pydantic>=2",
@@ -22,7 +23,7 @@ openai = [
     "openai>=3.65.0",
 ]
 mysql = [
-    "pymysql>=1.2.4",
+    "aiomysql>=0.3.2",
 ]
 postgres = [
     "psycopg[binary]>=3.3.9",

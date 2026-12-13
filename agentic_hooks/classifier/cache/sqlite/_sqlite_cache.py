@@ -1,7 +1,7 @@
 import hashlib
 import sqlite3
-from contextlib import closing
 
+import aiosqlite
 from pydantic import BaseModel, ConfigDict, Field
 
 from agentic_hooks.classifier._source_file import SourceFile
@@ -31,26 +31,29 @@ class SqliteCache[Value: BaseModel](Cache[Value]):
     connector: CacheConnector = Field(default_factory=CacheConnector)
     normalizer: SourceNormalizer = Field(default_factory=SourceNormalizer)
 
-    def _read(self, file: SourceFile) -> str | None | CacheFailure:
-        connection = self.connector.connect()
-        if not isinstance(connection, sqlite3.Connection):
+    async def _read(self, file: SourceFile) -> str | None | CacheFailure:
+        connection = await self.connector.connect()
+        if not isinstance(connection, aiosqlite.Connection):
             return CacheFailure(reason=str(connection))
-        with closing(connection):
-            try:
-                row = connection.execute(_SELECT, (self._key(file),)).fetchone()
-            except sqlite3.Error as exc:
-                return CacheFailure(reason=str(exc))
+        try:
+            cursor = await connection.execute(_SELECT, (self._key(file),))
+            row = await cursor.fetchone()
+        except sqlite3.Error as exc:
+            return CacheFailure(reason=str(exc))
+        finally:
+            await connection.close()
         return None if row is None else str(row[0])
 
-    def _write(self, file: SourceFile, stored: str) -> None | CacheFailure:
-        connection = self.connector.connect()
-        if not isinstance(connection, sqlite3.Connection):
+    async def _write(self, file: SourceFile, stored: str) -> None | CacheFailure:
+        connection = await self.connector.connect()
+        if not isinstance(connection, aiosqlite.Connection):
             return CacheFailure(reason=str(connection))
-        with closing(connection):
-            try:
-                connection.execute(_INSERT, (self._key(file), stored))
-            except sqlite3.Error as exc:
-                return CacheFailure(reason=str(exc))
+        try:
+            await connection.execute(_INSERT, (self._key(file), stored))
+        except sqlite3.Error as exc:
+            return CacheFailure(reason=str(exc))
+        finally:
+            await connection.close()
         return None
 
     def _key(self, file: SourceFile) -> str:

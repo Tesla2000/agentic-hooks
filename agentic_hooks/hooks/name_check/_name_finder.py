@@ -14,8 +14,9 @@ class NameFinder(BaseModel):
     Fields and properties are attributes; other functions are methods. Dunders,
     validators and property setters and deleters are skipped because their
     names are fixed elsewhere, as are ``model_`` names, which belong to
-    pydantic. Predicates named ``is_``, ``has_`` or ``can_`` are accepted
-    without asking.
+    pydantic. ``cli_cmd``, the command entry point that pydantic-settings
+    starts, is fixed too, and is treated as a verb without asking. Predicates
+    named ``is_``, ``has_`` or ``can_`` are accepted without asking.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -34,10 +35,11 @@ class NameFinder(BaseModel):
         }
     )
     skipped_prefixes: tuple[str, ...] = ("model_",)
+    fixed_names: frozenset[str] = frozenset({"cli_cmd"})
     predicate_prefixes: tuple[str, ...] = ("is_", "has_", "can_")
     decorator_name: DecoratorName = Field(default_factory=DecoratorName)
 
-    def reports(self, file: SourceFile) -> tuple[NameReport, ...]:
+    def find_reports(self, file: SourceFile) -> tuple[NameReport, ...]:
         try:
             tree = ast.parse(file.source)
         except (SyntaxError, ValueError):
@@ -46,13 +48,15 @@ class NameFinder(BaseModel):
             report
             for node in ast.walk(tree)
             if isinstance(node, ast.ClassDef)
-            for report in self._class_reports(node, file.label)
+            for report in self._collect_class_reports(node, file.label)
         )
 
-    def _class_reports(self, node: ast.ClassDef, label: str) -> tuple[NameReport, ...]:
+    def _collect_class_reports(
+        self, node: ast.ClassDef, label: str
+    ) -> tuple[NameReport, ...]:
         found: dict[tuple[NameKind, str], int] = {}
         for child in node.body:
-            kind = self._kind(child)
+            kind = self._classify_child(child)
             name = self._name(child)
             if (
                 kind is not None
@@ -80,7 +84,7 @@ class NameFinder(BaseModel):
             ),
         )
 
-    def _kind(self, child: ast.stmt) -> NameKind | None:
+    def _classify_child(self, child: ast.stmt) -> NameKind | None:
         if isinstance(child, ast.AnnAssign):
             return NameKind.attribute
         if not isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
@@ -103,4 +107,6 @@ class NameFinder(BaseModel):
         if raw.startswith("__") and raw.endswith("__"):
             return ""
         name = raw.lstrip("_")
-        return "" if name.startswith(self.skipped_prefixes) else name
+        if name in self.fixed_names or name.startswith(self.skipped_prefixes):
+            return ""
+        return name

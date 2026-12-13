@@ -1,6 +1,5 @@
 import hashlib
 import os
-from contextlib import closing
 from pathlib import Path
 
 import psycopg
@@ -50,27 +49,27 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
         """Arguments become a connector that also reads the ``POSTGRES_`` variables."""
         return PostgresConnector(**value) if isinstance(value, dict) else value
 
-    def _read(self, file: SourceFile) -> str | None | CacheFailure:
-        connection = self.connector.connect()
+    async def _read(self, file: SourceFile) -> str | None | CacheFailure:
+        connection = await self.connector.connect()
         if isinstance(connection, psycopg.Error | OSError):
             return self._failure(connection)
-        with closing(connection):
+        async with connection:
             try:
-                with connection.cursor() as cursor:
-                    cursor.execute(_SELECT, (self.namespace, self._key(file)))
-                    row = cursor.fetchone()
+                async with connection.cursor() as cursor:
+                    await cursor.execute(_SELECT, (self.namespace, self._key(file)))
+                    row = await cursor.fetchone()
             except psycopg.Error as exc:
                 return self._failure(exc)
         return None if row is None else str(row[0])
 
-    def _write(self, file: SourceFile, stored: str) -> None | CacheFailure:
-        connection = self.connector.connect()
+    async def _write(self, file: SourceFile, stored: str) -> None | CacheFailure:
+        connection = await self.connector.connect()
         if isinstance(connection, psycopg.Error | OSError):
             return self._failure(connection)
-        with closing(connection):
+        async with connection:
             try:
-                with connection.cursor() as cursor:
-                    cursor.execute(_INSERT, self._event(file, stored))
+                async with connection.cursor() as cursor:
+                    await cursor.execute(_INSERT, self._event(file, stored))
             except psycopg.Error as exc:
                 return self._failure(exc)
         return None

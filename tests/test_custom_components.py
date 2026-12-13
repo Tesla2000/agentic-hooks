@@ -47,10 +47,10 @@ class _RememberingCache(Cache[ClassVerdicts]):
 
     namespace: str
 
-    def _read(self, file: SourceFile) -> str | None | CacheFailure:
+    async def _read(self, file: SourceFile) -> str | None | CacheFailure:
         return _STORED.get((self.namespace, file.source))
 
-    def _write(self, file: SourceFile, stored: str) -> None | CacheFailure:
+    async def _write(self, file: SourceFile, stored: str) -> None | CacheFailure:
         _STORED[(self.namespace, file.source)] = stored
         return None
 

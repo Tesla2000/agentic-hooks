@@ -55,8 +55,8 @@ The plugin installs the `typesafe` and `postgres` extras. A classifier or cache 
 | --- | --- | --- |
 | `typesafe` | `typesafe-sdk` | classifier `jev` (default) |
 | `openai` | `openai` | classifier `openai` |
-| `mysql` | `pymysql` | cache `mysql` |
-| `postgres` | `psycopg` | cache `postgres` (default when `POSTGRES_URL` is set) |
+| `mysql` | `aiomysql` | cache `mysql` |
+| `postgres` | `psycopg` | cache `postgres` (set `"type": "postgres"`) |
 
 `sqlite` (cache, default without `POSTGRES_URL`) uses the standard library and needs no extra.
 
@@ -87,7 +87,7 @@ Edit checks. The edit hooks read the file as it will be after the edit. They ski
 Classifiers and caches. The DTO, name and branded-action hooks ask a classifier a question about each class or action, and cache the answer. Their `classifier` and `cache` keys choose the implementation:
 
 - `classifier`: `{"type": "jev"}` (default, TypeSafe `system_one`, reads `TYPESAFE_API_KEY`), `{"type": "openai", "model": ..., "api_key": ..., "base_url": ..., "prompt_cache": true, "prompt_cache_key": ...}`. For `openai`, `api_key` falls back to `OPENAI_API_KEY` and `base_url` to `OPENAI_BASE_URL`, so both can come from the environment. Requests send `prompt_cache_key` (derived from the instruction unless you set it) so OpenAI's prompt cache can reuse the shared instruction; set `prompt_cache` to `false` for a server that rejects the parameter. This is separate from the `cache` below, which stores the verdicts. A `True` answer counts as probability 1.0 and `False` as 0.0.
-- `cache`: `{"type": "postgres", "connector": {...}}` (default when `POSTGRES_URL` is set; the connector reads `POSTGRES_URL` and `POSTGRES_CONNECT_TIMEOUT`, and an unreachable database blocks the check), `{"type": "sqlite"}` (default otherwise, `$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`; set `connector.path` to change it), or `{"type": "mysql", "connector": {...}}`. The MySQL connector reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` and `MYSQL_CONNECT_TIMEOUT` when the config does not set them, and the database must exist.
+- `cache`: `{"type": "postgres", "connector": {...}}` (the connector reads `POSTGRES_URL` and `POSTGRES_CONNECT_TIMEOUT`, and an unreachable database blocks the check), `{"type": "sqlite"}` (the default, `$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`; set `connector.path` to change it), or `{"type": "mysql", "connector": {...}}`. The MySQL connector reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` and `MYSQL_CONNECT_TIMEOUT` when the config does not set them, and the database must exist.
 
 A cache entry is found by the normalized source (formatting and comments removed) and the name of the check, such as `ClassCriteria`. The prompt, the classifier and its model are not part of it, so changing any of them returns the old answers until the stored ones are removed or you use another database.
 
@@ -230,19 +230,32 @@ See [LICENSE](LICENSE).
 
 ## Setting a cached verdict by hand
 
-`python -m agentic_hooks.cache_set` appends one verdict to a check's cache, so a classifier answer you disagree with can be corrected. It inserts a new event and never touches an old one; the next check reads the newest as the answer. It is for the user only: deny it to Claude with `Bash(*agentic_hooks.cache_set*)` under `permissions.deny`.
+Each kind of cache has its own command, `python -m agentic_hooks.classifier.cache.sqlite`, `.mysql` or `.postgres`, that appends one verdict to a check's cache, so a classifier answer you disagree with can be corrected. It inserts a new event and never touches an old one; the next check reads the newest as the answer. Use the one of the cache the check uses (`sqlite` unless the check's `cache` config says otherwise). They are for the user only: deny them to Claude with `Bash(*agentic_hooks.classifier.cache.sqlite*)`, `mysql` and `postgres` under `permissions.deny`.
+
+A new kind of cache brings its own command: subclass `CacheSetCli` from `agentic_hooks.classifier.cache.put_manually` next to the cache, add the options its connector needs and implement `create_cache`.
 
 ```
-uv run --project "$CLAUDE_PLUGIN_ROOT" --extra postgres python -m agentic_hooks.cache_set \
-  --check names --source max_level --verdict '{"verb": 0.4}'
+uv run --project "$CLAUDE_PLUGIN_ROOT" --extra postgres python -m agentic_hooks.classifier.cache.postgres \
+  --model-provider agentic_hooks.hooks.name_check.NameFormProvider --namespace NameForm \
+  --source max_level --verdict '{"verb": 0.4}'
 ```
+
+The cache is built the way a check builds its own, so any check works, including a new one, without a change here.
+
+| Check | `--model-provider` | `--namespace` |
+| --- | --- | --- |
+| names | `agentic_hooks.hooks.name_check.NameFormProvider` | `NameForm` |
+| classes | `agentic_hooks.hooks.dto_method_check.ClassCriteria` | `ClassCriteria` |
+| validators | `agentic_hooks.hooks.dto_method_check.ValidatorCriteria` | `ValidatorCriteria` |
+| actions | `agentic_hooks.hooks.stop_typeguard_actions.ActionCriteria` | `ActionCriteria` |
 
 | Option | Meaning |
 | --- | --- |
-| `--check` | `names`, `classes`, `validators` or `actions`: the check whose answer changes. |
+| `--model-provider` | Import path of the check's provider of the verdict model. |
+| `--namespace` | The namespace the check stores its answers under. |
 | `--source` | What the check asks about: a name for `names`, the class source for the others. Formatting and comments do not matter. |
 | `--verdict` | The new answer as JSON of the check's verdict model. For `names` that is `{"verb": <probability>}`, so a 60-40 noun-verb split is `{"verb": 0.4}`. |
-| `--cache` | The cache config as JSON. Default: `postgres` when `POSTGRES_URL` is set, `sqlite` otherwise. |
+| `--connector.<option>` | Where the database is, such as `--connector.path` for `sqlite`. Defaults and the `MYSQL_` and `POSTGRES_` environment variables apply when left out. |
 
-The command prints the verdict it read back, and exits 1 when the verdict does not fit the model or the database fails.
+The command prints the verdict it stored, and exits 1 when the verdict does not fit the model or the database fails.
 

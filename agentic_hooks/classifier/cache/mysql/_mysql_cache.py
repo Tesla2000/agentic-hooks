@@ -1,7 +1,6 @@
 import hashlib
-from contextlib import closing
 
-import pymysql
+import aiomysql
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from agentic_hooks.classifier._source_file import SourceFile
@@ -40,28 +39,28 @@ class MysqlCache[Value: BaseModel](Cache[Value]):
         """Arguments become a connector that also reads the ``MYSQL_`` variables."""
         return MysqlConnector(**value) if isinstance(value, dict) else value
 
-    def _read(self, file: SourceFile) -> str | None | CacheFailure:
-        connection = self.connector.connect()
-        if isinstance(connection, pymysql.MySQLError | OSError):
+    async def _read(self, file: SourceFile) -> str | None | CacheFailure:
+        connection = await self.connector.connect()
+        if isinstance(connection, aiomysql.MySQLError | OSError):
             return CacheFailure(reason=str(connection))
-        with closing(connection):
+        async with connection:
             try:
-                with connection.cursor() as cursor:
-                    cursor.execute(_SELECT, (self._key(file),))
-                    row = cursor.fetchone()
-            except pymysql.MySQLError as exc:
+                async with connection.cursor() as cursor:
+                    await cursor.execute(_SELECT, (self._key(file),))
+                    row = await cursor.fetchone()
+            except aiomysql.MySQLError as exc:
                 return CacheFailure(reason=str(exc))
         return None if row is None else str(row[0])
 
-    def _write(self, file: SourceFile, stored: str) -> None | CacheFailure:
-        connection = self.connector.connect()
-        if isinstance(connection, pymysql.MySQLError | OSError):
+    async def _write(self, file: SourceFile, stored: str) -> None | CacheFailure:
+        connection = await self.connector.connect()
+        if isinstance(connection, aiomysql.MySQLError | OSError):
             return CacheFailure(reason=str(connection))
-        with closing(connection):
+        async with connection:
             try:
-                with connection.cursor() as cursor:
-                    cursor.execute(_INSERT, (self._key(file), stored))
-            except pymysql.MySQLError as exc:
+                async with connection.cursor() as cursor:
+                    await cursor.execute(_INSERT, (self._key(file), stored))
+            except aiomysql.MySQLError as exc:
                 return CacheFailure(reason=str(exc))
         return None
 

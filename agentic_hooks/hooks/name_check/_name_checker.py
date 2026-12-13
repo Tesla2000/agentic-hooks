@@ -4,7 +4,6 @@ from pydantic import ConfigDict, Field, InstanceOf
 
 from agentic_hooks.classifier import ClassificationFailure, Classifies, SourceFile
 from agentic_hooks.classifier.cache import Cache
-from agentic_hooks.classifier.cache._default_cache_type import DefaultCacheType
 from agentic_hooks.classifier.cache.factory import CacheFactory
 from agentic_hooks.classifier.factory import ClassifierFactory
 from agentic_hooks.classifier.model_provider import ModelProvider, Probability
@@ -33,9 +32,7 @@ class NameChecker(FileChecker):
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    cache_config: Mapping[str, object] = Field(
-        default_factory=lambda: {"type": DefaultCacheType().cache_type.value}
-    )
+    cache_config: Mapping[str, object] = {"type": "sqlite"}
     classifier_config: Mapping[str, object] = {"type": "jev"}
     model_provider: InstanceOf[ModelProvider[NameForm]] = Field(
         default_factory=NameFormProvider
@@ -70,7 +67,7 @@ class NameChecker(FileChecker):
 
     async def check(self, files: tuple[SourceFile, ...]) -> str:
         reports = tuple(
-            report for file in files for report in self.name_finder.reports(file)
+            report for file in files for report in self.name_finder.find_reports(file)
         )
         looked_up = tuple(
             self.dictionary.accepts(r.name, verb=r.kind is NameKind.method)

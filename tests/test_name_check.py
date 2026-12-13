@@ -154,7 +154,7 @@ def _classifier(**cache: object) -> JevClassifier[NameForm]:
 
 
 def test_names_are_split_by_kind() -> None:
-    reports = NameFinder().reports(_files()[0])
+    reports = NameFinder().find_reports(_files()[0])
     assert {(r.kind, r.qualified_name) for r in reports} == {
         (NameKind.class_, "Village"),
         (NameKind.attribute, "Village.level"),
@@ -166,11 +166,11 @@ def test_names_are_split_by_kind() -> None:
 
 def test_flags_and_pydantic_names_are_skipped() -> None:
     source = "class A:\n    is_ready: bool\n    def model_copy(self): ..."
-    assert [r.name for r in NameFinder().reports(_files(source)[0])] == ["A"]
+    assert [r.name for r in NameFinder().find_reports(_files(source)[0])] == ["A"]
 
 
 def test_unparsable_source_has_no_names() -> None:
-    assert NameFinder().reports(_files("class (")[0]) == ()
+    assert NameFinder().find_reports(_files("class (")[0]) == ()
 
 
 async def test_a_noun_method_and_a_verb_class_are_reported(jev: AsyncMock) -> None:

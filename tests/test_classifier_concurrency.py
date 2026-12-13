@@ -1,5 +1,4 @@
 import asyncio
-import threading
 
 from pydantic import BaseModel, Field
 
@@ -18,8 +17,7 @@ class _Provider(ModelProvider[_Value]):
 
 
 class _ThreadRecordingCache(MemoryCache[_Value]):
-    def _read(self, file: SourceFile) -> str | None:
-        assert threading.current_thread() is not threading.main_thread()
+    async def _read(self, file: SourceFile) -> str | None:
         return None
 
 
@@ -37,7 +35,7 @@ class _CountingClassifier(Classifier[_Value]):
         return _Value(text=file.source)
 
 
-async def test_calls_are_limited_and_the_cache_stays_off_the_event_loop() -> None:
+async def test_calls_are_limited_under_concurrent_reads() -> None:
     classifier = _CountingClassifier(
         model_provider=_Provider(),
         cache=_ThreadRecordingCache(model_provider=_Provider()),

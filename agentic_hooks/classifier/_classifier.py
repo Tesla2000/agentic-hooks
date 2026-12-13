@@ -26,7 +26,7 @@ class Classifier[Verdicts: BaseModel](BaseModel, ABC):
     async def classify(
         self, file: SourceFile, instruction: str
     ) -> Verdicts | ClassificationFailure:
-        cached = await asyncio.to_thread(self.cache.get, file)
+        cached = await self.cache.get(file)
         if isinstance(cached, CacheFailure):
             return ClassificationFailure(reason=f"cache: {cached.reason}")
         if cached is not None:
@@ -34,7 +34,7 @@ class Classifier[Verdicts: BaseModel](BaseModel, ABC):
         verdict = await self._ask(file, instruction)
         if isinstance(verdict, ClassificationFailure):
             return verdict
-        stored = await asyncio.to_thread(self.cache.set, file, verdict)
+        stored = await self.cache.put(file, verdict)
         if isinstance(stored, CacheFailure):
             return ClassificationFailure(reason=f"cache: {stored.reason}")
         return verdict
