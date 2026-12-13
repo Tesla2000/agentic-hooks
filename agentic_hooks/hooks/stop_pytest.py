@@ -40,7 +40,7 @@ class PytestStopHook(StopCheckpoint):
         return self.pass_gate(request.session_id)
 
     def _collect_failure(self) -> str:
-        if not self.runner.available(self.required_program):
+        if not self.runner.is_available(self.required_program):
             return ""
         result = self.runner.run(self.command, cwd=self.project)
         if result is None or result.returncode == self.success_code:

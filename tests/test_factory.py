@@ -10,6 +10,7 @@ from agentic_hooks.hooks.notifier import Notifier
 from agentic_hooks.hooks.out_of_scope_edits_preventer import OutOfScopeEditsPreventer
 from agentic_hooks.hooks.parallel_runner import ParallelRunnerHook
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
+from agentic_hooks.hooks.pre_edit_detectors import PreEditDetectorsHook
 from agentic_hooks.hooks.pre_edit_names import PreEditNameHook
 from agentic_hooks.hooks.stop_dto_methods import DtoStopHook
 from agentic_hooks.hooks.stop_names import StopNameHook
@@ -30,6 +31,7 @@ _EXPECTED: dict[HookType, type[Hook]] = {
     HookType.STOP_DTO_HOOK: DtoStopHook,
     HookType.STOP_BRANDED_ACTIONS_HOOK: TypeguardActionsStopHook,
     HookType.PRE_EDIT_NAME_HOOK: PreEditNameHook,
+    HookType.PRE_EDIT_DETECTORS_HOOK: PreEditDetectorsHook,
     HookType.STOP_NAME_HOOK: StopNameHook,
     HookType.PARALLEL_RUNNER_HOOK: ParallelRunnerHook,
 }

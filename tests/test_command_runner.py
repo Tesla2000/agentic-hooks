@@ -32,29 +32,29 @@ def test_timeout_is_none() -> None:
     )
 
 
-def test_run_with_input_feeds_stdin() -> None:
+def test_run_with_stdin_feeds_stdin() -> None:
     script = "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read().upper())"
-    result = CommandRunner().run_with_input((_PYTHON, "-c", script), b"abc")
+    result = CommandRunner().run((_PYTHON, "-c", script), stdin=b"abc")
     assert result == CommandResult(returncode=0, stdout="ABC", stderr="")
 
 
-def test_run_with_input_decodes_undecodable_output_leniently() -> None:
+def test_run_with_stdin_decodes_undecodable_output_leniently() -> None:
     script = "import sys; sys.stdout.buffer.write(b'\\xff')"
-    result = CommandRunner().run_with_input((_PYTHON, "-c", script), b"")
+    result = CommandRunner().run((_PYTHON, "-c", script), stdin=b"")
     assert result is not None
     assert result.stdout == "�"
 
 
-def test_run_with_input_missing_program_is_none() -> None:
+def test_run_with_stdin_missing_program_is_none() -> None:
     assert (
-        CommandRunner().run_with_input(("definitely-not-a-program-xyz",), b"") is None
+        CommandRunner().run(("definitely-not-a-program-xyz",), stdin=b"") is None
     )
 
 
 def test_available_finds_programs_on_the_path() -> None:
     runner = CommandRunner()
-    assert runner.available("sh")
-    assert not runner.available("definitely-not-a-program-xyz")
+    assert runner.is_available("sh")
+    assert not runner.is_available("definitely-not-a-program-xyz")
 
 
 def test_command_result_output_joins_both_streams() -> None:

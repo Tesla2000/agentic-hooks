@@ -58,7 +58,7 @@ class Notifier(Hook):
         return not (isinstance(payload, StopPayload) and payload.background_tasks)
 
     def _play(self) -> None:
-        self.runner.run_with_input(self.player, self._samples())
+        self.runner.run(self.player, stdin=self._samples())
 
     def _samples(self) -> bytes:
         samples = [

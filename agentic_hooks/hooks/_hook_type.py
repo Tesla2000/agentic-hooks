@@ -6,6 +6,7 @@ class HookType(str, Enum):
     NOTIFIER = "notifier"
     CONTEXT_HOOK = "context_hook"
     PUBLIC_CLASS_HOOK = "public_class_hook"
+    PRE_EDIT_DETECTORS_HOOK = "pre_edit_detectors_hook"
     PRE_EDIT_DTO_HOOK = "pre_edit_dto_hook"
     PRECOMMIT_GATE = "precommit_gate"
     STOP_PYTEST_HOOK = "stop_pytest_hook"

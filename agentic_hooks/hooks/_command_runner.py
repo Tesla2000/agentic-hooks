@@ -17,34 +17,16 @@ class CommandRunner(BaseModel):
         command: tuple[str, ...],
         cwd: Path | None = None,
         timeout: float | None = None,
+        stdin: bytes | None = None,
     ) -> CommandResult | None:
         try:
             result = subprocess.run(  # nosec B603
                 command,
+                input=stdin,
                 cwd=cwd,
                 capture_output=True,
-                text=True,
                 check=False,
                 timeout=timeout,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return None
-        return CommandResult(
-            returncode=result.returncode,
-            stdout=result.stdout,
-            stderr=result.stderr,
-        )
-
-    def run_with_input(
-        self, command: tuple[str, ...], data: bytes
-    ) -> CommandResult | None:
-        """Run a command with ``data`` on its stdin."""
-        try:
-            result = subprocess.run(  # nosec B603
-                command,
-                input=data,
-                capture_output=True,
-                check=False,
             )
         except (OSError, subprocess.SubprocessError):
             return None
@@ -54,5 +36,5 @@ class CommandRunner(BaseModel):
             stderr=result.stderr.decode(errors="replace"),
         )
 
-    def available(self, program: str) -> bool:
+    def is_available(self, program: str) -> bool:
         return shutil.which(program) is not None

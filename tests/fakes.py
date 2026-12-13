@@ -1,6 +1,6 @@
 """Stand-ins for the things hooks reach out to: commands and the classifier."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Self
 
@@ -12,6 +12,7 @@ from agentic_hooks.classifier import ClassificationFailure, SourceFile
 from agentic_hooks.classifier.cache import Cache, CacheFailure
 from agentic_hooks.hooks._command_result import CommandResult
 from agentic_hooks.hooks._command_runner import CommandRunner
+from agentic_hooks.hooks._executable_finder import ExecutableFinder
 
 Responder = Callable[[tuple[str, ...]], CommandResult | None]
 
@@ -32,6 +33,7 @@ class ScriptedRunner(CommandRunner):
     _calls: list[tuple[tuple[str, ...], Path | None, float | None]] = PrivateAttr(
         default_factory=list
     )
+    _inputs: list[bytes] = PrivateAttr(default_factory=list)
 
     @property
     def calls(self) -> list[tuple[tuple[str, ...], Path | None, float | None]]:
@@ -42,12 +44,28 @@ class ScriptedRunner(CommandRunner):
         command: tuple[str, ...],
         cwd: Path | None = None,
         timeout: float | None = None,
+        stdin: bytes | None = None,
     ) -> CommandResult | None:
         self._calls.append((command, cwd, timeout))
+        if stdin is not None:
+            self._inputs.append(stdin)
         return self.responder(command)
 
-    def available(self, program: str) -> bool:
+    @property
+    def inputs(self) -> list[bytes]:
+        return self._inputs
+
+    def is_available(self, program: str) -> bool:
         return program in self.programs
+
+
+class FakeFinder(ExecutableFinder):
+    """Finds the programs in ``programs`` in the first directory given."""
+
+    programs: frozenset[str] = frozenset()
+
+    def find(self, program: str, directories: Sequence[Path] = ()) -> Path | None:
+        return directories[0] / program if program in self.programs else None
 
 
 class FakeClassifier:

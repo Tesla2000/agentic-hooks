@@ -1,4 +1,5 @@
 import struct
+from pathlib import Path
 from typing import ClassVar
 
 from agentic_hooks import ClaudeExitCode
@@ -9,12 +10,16 @@ from tests import payloads
 
 
 class _Recorder(CommandRunner):
-    calls: ClassVar[list[tuple[tuple[str, ...], bytes]]] = []
+    calls: ClassVar[list[tuple[tuple[str, ...], bytes | None]]] = []
 
-    def run_with_input(
-        self, command: tuple[str, ...], data: bytes
+    def run(
+        self,
+        command: tuple[str, ...],
+        cwd: Path | None = None,
+        timeout: float | None = None,
+        stdin: bytes | None = None,
     ) -> CommandResult | None:
-        self.calls.append((command, data))
+        self.calls.append((command, stdin))
         return None
 
 
