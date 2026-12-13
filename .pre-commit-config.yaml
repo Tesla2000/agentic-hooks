@@ -29,8 +29,8 @@ repos:
           - pydantic-settings>=2
           - typesafe-sdk
           - openai
-          - pymysql
-          - types-PyMySQL
+          - aiosqlite
+          - aiomysql
           - psycopg
           - nltk
           - claude-code-payloads @ git+https://github.com/Tesla2000/claude-code-payloads

@@ -62,7 +62,7 @@ exclude_also = [
 ]
 
 [[tool.mypy.overrides]]
-module = ["nltk", "nltk.*"]
+module = ["nltk", "nltk.*", "aiomysql", "aiomysql.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 
