@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 
-from pydantic import ConfigDict, Field, InstanceOf
+from pydantic import Field, InstanceOf
 
 from agentic_hooks.classifier import ClassificationFailure, Classifies, SourceFile
 from agentic_hooks.classifier.cache import Cache
@@ -30,8 +30,6 @@ class NameChecker(FileChecker):
     ``threshold``, so a word that reads both ways passes either way.
     """
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
     cache_config: Mapping[str, object] = {"type": "sqlite"}
     classifier_config: Mapping[str, object] = {"type": "jev"}
     model_provider: InstanceOf[ModelProvider[NameForm]] = Field(
@@ -52,7 +50,7 @@ class NameChecker(FileChecker):
             }
         )
     )
-    classifier: Classifies[NameForm] = Field(
+    classifier: InstanceOf[Classifies[NameForm]] = Field(
         default_factory=lambda data: data["classifier_factory"].create_classifier(
             {
                 **data["classifier_config"],

@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 
-from pydantic import ConfigDict, Field, InstanceOf
+from pydantic import Field, InstanceOf
 
 from agentic_hooks.classifier import (
     ClassificationFailure,
@@ -28,8 +28,6 @@ VALIDATOR_INSTRUCTION = (
 class ValidatorChecker(FileChecker):
     """Blocks model validators whose probability of being expressible as hints reaches ``threshold``."""
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
     model_provider: InstanceOf[ModelProvider[ValidatorVerdicts]] = Field(
         default_factory=ValidatorCriteria
     )
@@ -50,7 +48,7 @@ class ValidatorChecker(FileChecker):
             }
         )
     )
-    classifier: Classifies[ValidatorVerdicts] = Field(
+    classifier: InstanceOf[Classifies[ValidatorVerdicts]] = Field(
         default_factory=lambda data: data["classifier_factory"].create_classifier(
             {
                 **data["classifier_config"],

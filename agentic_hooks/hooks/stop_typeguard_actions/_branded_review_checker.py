@@ -34,7 +34,7 @@ class BrandedReviewChecker(BaseModel):
     its threshold.
     """
 
-    model_config = ConfigDict(frozen=True, extra="forbid", arbitrary_types_allowed=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     model_provider: InstanceOf[ModelProvider[ActionVerdicts]] = Field(
         default_factory=ActionCriteria
@@ -56,7 +56,7 @@ class BrandedReviewChecker(BaseModel):
             }
         )
     )
-    classifier: Classifies[ActionVerdicts] = Field(
+    classifier: InstanceOf[Classifies[ActionVerdicts]] = Field(
         default_factory=lambda data: data["classifier_factory"].create_classifier(
             {
                 **data["classifier_config"],
