@@ -46,7 +46,9 @@ class ClassifierFactory[Verdicts: BaseModel](BaseModel):
     def _pick_installed_type(self, config: Mapping[str, object]) -> ClassifierType:
         type_ = ClassifierType(self.is_type_validator.validate_is_type(config))
         if type_ not in ClassifierType.list_installed():
-            options = ", ".join(option.value for option in ClassifierType.list_installed())
+            options = ", ".join(
+                option.value for option in ClassifierType.list_installed()
+            )
             raise ValueError(
                 f"{type_.value} needs the {type_.package} package, which is "
                 f"not installed; available: {options}"

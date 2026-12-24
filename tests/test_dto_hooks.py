@@ -228,7 +228,9 @@ class TestConfiguredFromHookArguments:
         assert isinstance(hook.checker.classifier.cache, SqliteCache)
 
     def test_a_classifier_that_cannot_be_built_is_a_configuration_error(self) -> None:
-        with pytest.raises(ValidationError, match="validation error for LunaClassifier"):
+        with pytest.raises(
+            ValidationError, match="validation error for LunaClassifier"
+        ):
             HookFactory().create_hook(
                 {
                     "type": "stop_dto_hook",

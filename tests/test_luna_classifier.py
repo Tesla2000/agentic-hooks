@@ -1,10 +1,10 @@
 from unittest.mock import patch
 
+import pytest
 from openai import OpenAIError, omit
 from openai.resources import AsyncDecisions
 from openai.types import Decision
 from pydantic import BaseModel, Field, SecretStr, ValidationError
-import pytest
 
 from agentic_hooks.classifier import ClassificationFailure, SourceFile
 from agentic_hooks.classifier._luna import LunaClassifier

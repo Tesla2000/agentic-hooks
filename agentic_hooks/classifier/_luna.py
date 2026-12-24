@@ -52,7 +52,14 @@ class LunaClassifier[Verdicts: BaseModel](Classifier[Verdicts]):
                 decision = await client.decisions.create(
                     model=self.model,
                     input=file.source,
-                    questions=[question.model_dump() for question in questions],
+                    questions=[
+                        {
+                            "type": "predicate",
+                            "name": question.name,
+                            "instructions": question.instructions,
+                        }
+                        for question in questions
+                    ],
                     prompt_cache_key=omit
                     if self.prompt_cache_key is None
                     else self.prompt_cache_key,
@@ -85,9 +92,7 @@ class LunaClassifier[Verdicts: BaseModel](Classifier[Verdicts]):
         for name in verdicts.model_fields:
             answer = answers.get(name)
             if answer is None:
-                return ClassificationFailure(
-                    reason=f"Luna gave no answer for: {name}"
-                )
+                return ClassificationFailure(reason=f"Luna gave no answer for: {name}")
             if answer.type == "refusal":
                 return ClassificationFailure(reason=f"Luna refused: {name}")
             if answer.type != "predicate":
