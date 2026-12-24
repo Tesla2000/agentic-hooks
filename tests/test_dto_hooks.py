@@ -162,7 +162,7 @@ class TestTypeguardActionsStopHook:
 _CONFIGURED = {
     "classifier": {
         "type": "luna",
-        "model": "gpt-x",
+        "model": "gpt-6-luna",
         "api_key": "secret",  # pragma: allowlist secret
     },
     "cache": {"type": "mysql", "connector": {"host": "db.example"}},
@@ -171,7 +171,7 @@ _CONFIGURED = {
 
 def _assert_configured(classifier: object) -> None:
     assert isinstance(classifier, LunaClassifier)
-    assert classifier.model == "gpt-x"
+    assert classifier.model == "gpt-6-luna"
     assert isinstance(classifier.cache, MysqlCache)
     assert classifier.cache.connector.host == "db.example"
 

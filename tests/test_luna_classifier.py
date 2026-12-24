@@ -3,7 +3,8 @@ from unittest.mock import patch
 from openai import OpenAIError, omit
 from openai.resources import AsyncDecisions
 from openai.types import Decision
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, Field, SecretStr, ValidationError
+import pytest
 
 from agentic_hooks.classifier import ClassificationFailure, SourceFile
 from agentic_hooks.classifier._luna import LunaClassifier
@@ -228,3 +229,15 @@ async def test_a_failure_is_not_cached() -> None:
 
 def test_the_model_defaults_to_gpt_6_luna() -> None:
     assert _classifier().model == "gpt-6-luna"
+
+
+def test_only_gpt_6_luna_is_accepted() -> None:
+    provider = _Provider()
+    with pytest.raises(ValidationError, match="gpt-6-luna"):
+        LunaClassifier[_Verdicts].model_validate(
+            {
+                "model_provider": provider,
+                "cache": MemoryCache(model_provider=provider),
+                "model": "gpt-5.6-luna",
+            }
+        )

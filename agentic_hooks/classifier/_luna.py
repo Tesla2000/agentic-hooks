@@ -32,7 +32,7 @@ class LunaClassifier[Verdicts: BaseModel](Classifier[Verdicts]):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    model: str = "gpt-6-luna"
+    model: Literal["gpt-6-luna"] = "gpt-6-luna"
     api_key: SecretStr | None = None
     base_url: str | None = None
     prompt_cache_key: str | None = None
