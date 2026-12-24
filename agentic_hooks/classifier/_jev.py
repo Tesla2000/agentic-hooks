@@ -27,24 +27,24 @@ class JevClassifier[Verdicts: BaseModel](Classifier[Verdicts]):
     async def _ask(
         self, file: SourceFile, instruction: str
     ) -> Verdicts | ClassificationFailure:
-        response = await self._request(file, instruction)
+        response = await self._send_request(file, instruction)
         if isinstance(response, ClassificationFailure):
             return response
-        return self._verdict(response)
+        return self._read_verdict(response)
 
-    async def _request(
+    async def _send_request(
         self, file: SourceFile, instruction: str
     ) -> SystemOneResponse | ClassificationFailure:
         try:
             async with AsyncTypeSafeClient(model=self.model) as client:
                 return await client.system_one(
                     state={"file": file.source},
-                    questions=self._questions(instruction),
+                    questions=self._build_questions(instruction),
                 )
         except TypeSafeError as exc:
             return ClassificationFailure(reason=str(exc))
 
-    def _questions(self, instruction: str) -> dict[str, Noul]:
+    def _build_questions(self, instruction: str) -> dict[str, Noul]:
         return {
             verdict: Noul(
                 instructions=instruction,
@@ -55,7 +55,9 @@ class JevClassifier[Verdicts: BaseModel](Classifier[Verdicts]):
             for verdict, field in self.model_provider.get_model().model_fields.items()
         }
 
-    def _verdict(self, response: SystemOneResponse) -> Verdicts | ClassificationFailure:
+    def _read_verdict(
+        self, response: SystemOneResponse
+    ) -> Verdicts | ClassificationFailure:
         model = self.model_provider.get_model()
         missing = tuple(
             name for name in model.model_fields if name not in response.nouls

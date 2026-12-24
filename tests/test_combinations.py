@@ -8,6 +8,8 @@ from typing import NamedTuple, assert_never
 from unittest.mock import AsyncMock
 
 import pytest
+from openai.resources import AsyncDecisions
+from openai.types import Decision
 from typesafe_sdk import AsyncTypeSafeClient, NoulAnswer, SystemOneResponse, Usage
 
 from agentic_hooks import ClaudeExitCode
@@ -47,14 +49,29 @@ def classifier(
             asked = AsyncMock(return_value=response)
             monkeypatch.setattr(AsyncTypeSafeClient, "system_one", asked)
             return _Setup({"type": "jev"}, lambda: asked.call_count)
-        case ClassifierType.OPENAI:
-            config: dict[str, object] = {
-                "type": "openai",
-                "model": "test-model",
-                "api_key": "key",  # pragma: allowlist secret
-                "base_url": chat_server.url,
-            }
-            return _Setup(config, lambda: len(chat_server.requests))
+        case ClassifierType.LUNA:
+            decision = Decision.model_validate(
+                {
+                    "model": "gpt-6-luna",
+                    "answers": [
+                        {"type": "predicate", "name": "data", "probability": 1.0}
+                    ],
+                    "usage": {
+                        "input_tokens": 1,
+                        "input_tokens_details": {
+                            "cache_write_tokens": 0,
+                            "cached_tokens": 0,
+                        },
+                        "output_tokens": 0,
+                        "output_tokens_details": {"reasoning_tokens": 0},
+                        "total_tokens": 1,
+                    },
+                }
+            )
+            asked = AsyncMock(return_value=decision)
+            monkeypatch.setattr(AsyncDecisions, AsyncDecisions.create.__name__, asked)
+            config = {"type": "luna", "api_key": "key"}  # pragma: allowlist secret
+            return _Setup(config, lambda: asked.call_count)
         case _:
             assert_never(type_)
 

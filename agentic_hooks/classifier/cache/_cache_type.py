@@ -14,7 +14,7 @@ class CacheType(str, Enum):
         return _PACKAGES[self]
 
     @classmethod
-    def installed(cls) -> tuple[Self, ...]:
+    def list_installed(cls) -> tuple[Self, ...]:
         """The caches whose package is installed."""
         return tuple(type_ for type_ in cls if find_spec(type_.package) is not None)
 

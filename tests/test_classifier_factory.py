@@ -4,7 +4,7 @@ from pydantic import BaseModel, ValidationError
 from agentic_hooks.classifier import _classifier_type
 from agentic_hooks.classifier._classifier_type import ClassifierType
 from agentic_hooks.classifier._jev import JevClassifier
-from agentic_hooks.classifier._openai import OpenAIClassifier
+from agentic_hooks.classifier._luna import LunaClassifier
 from agentic_hooks.classifier.factory import ClassifierFactory
 from agentic_hooks.classifier.model_provider import ModelProvider, Probability
 from tests.fakes import MemoryCache
@@ -51,27 +51,6 @@ def test_jev_takes_a_model() -> None:
     assert classifier.model == "jev-latest"
 
 
-def test_openai_takes_its_arguments_from_the_config() -> None:
-    classifier = _create(
-        {
-            "type": "openai",
-            "model": "gpt-x",
-            "api_key": "secret",  # pragma: allowlist secret
-            "base_url": "http://llm/v1",
-        }
-    )
-    assert isinstance(classifier, OpenAIClassifier)
-    assert classifier.model == "gpt-x"
-    assert classifier.api_key is not None
-    assert classifier.api_key.get_secret_value() == "secret"
-    assert classifier.base_url == "http://llm/v1"
-
-
-def test_a_classifier_that_needs_a_model_says_so() -> None:
-    with pytest.raises(ValidationError, match="model"):
-        _create({"type": "openai"})
-
-
 def test_an_argument_the_classifier_does_not_have_is_rejected() -> None:
     with pytest.raises(ValidationError, match="api_key"):
         _create({"type": "jev", "api_key": "secret"})  # pragma: allowlist secret
@@ -97,23 +76,42 @@ def test_the_classifier_keeps_the_provider_and_the_cache_it_was_given() -> None:
     assert classifier.cache is cache
 
 
+def test_luna_takes_its_arguments_from_the_config() -> None:
+    classifier = _create(
+        {
+            "type": "luna",
+            "model": "gpt-6-luna",
+            "api_key": "secret",  # pragma: allowlist secret
+            "prompt_cache_key": "shared",
+        }
+    )
+    assert isinstance(classifier, LunaClassifier)
+    assert classifier.model == "gpt-6-luna"
+    assert classifier.api_key is not None
+    assert classifier.api_key.get_secret_value() == "secret"
+    assert classifier.prompt_cache_key == "shared"
+
+
 def test_every_installed_classifier_is_available() -> None:
-    assert ClassifierType.installed() == (ClassifierType.JEV, ClassifierType.OPENAI)
+    assert ClassifierType.list_installed() == (
+        ClassifierType.JEV,
+        ClassifierType.LUNA,
+    )
 
 
 def test_a_classifier_whose_package_is_missing_is_not_available(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _without(monkeypatch, "openai")
-    assert ClassifierType.installed() == (ClassifierType.JEV,)
+    assert ClassifierType.list_installed() == (ClassifierType.JEV,)
 
 
 def test_asking_for_a_classifier_whose_package_is_missing_lists_what_can_be_built(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _without(monkeypatch, "openai")
-    with pytest.raises(ValueError, match="openai needs the openai package.*jev"):
-        _create({"type": "openai", "model": "gpt-x"})
+    with pytest.raises(ValueError, match="luna needs the openai package.*jev"):
+        _create({"type": "luna"})
 
 
 def test_a_missing_package_does_not_stop_the_other_classifiers(

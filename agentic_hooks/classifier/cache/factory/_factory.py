@@ -28,8 +28,8 @@ class CacheFactory[Value: BaseModel](BaseModel):
     is_type_validator: InstanceOf[_IsTypeValidator] = IsTypeValidator()
 
     def create_cache(self, config: Mapping[str, object]) -> Cache[Value]:
-        type_ = self._installed_type(config)
-        arguments = self._arguments(config)
+        type_ = self._pick_installed_type(config)
+        arguments = self._extract_arguments(config)
         match type_:
             case CacheType.SQLITE:
                 from agentic_hooks.classifier.cache import sqlite  # ignore
@@ -46,17 +46,17 @@ class CacheFactory[Value: BaseModel](BaseModel):
             case _:
                 assert_never(type_)
 
-    def _installed_type(self, config: Mapping[str, object]) -> CacheType:
+    def _pick_installed_type(self, config: Mapping[str, object]) -> CacheType:
         type_ = CacheType(self.is_type_validator.validate_is_type(config))
-        if type_ not in CacheType.installed():
-            options = ", ".join(option.value for option in CacheType.installed())
+        if type_ not in CacheType.list_installed():
+            options = ", ".join(option.value for option in CacheType.list_installed())
             raise ValueError(
                 f"{type_.value} needs the {type_.package} package, which is "
                 f"not installed; available: {options}"
             )
         return type_
 
-    def _arguments(self, config: Mapping[str, object]) -> dict[str, object]:
+    def _extract_arguments(self, config: Mapping[str, object]) -> dict[str, object]:
         return {
             name: value
             for name, value in config.items()

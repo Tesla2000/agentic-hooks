@@ -46,7 +46,7 @@ class MysqlCache[Value: BaseModel](Cache[Value]):
         async with connection:
             try:
                 async with connection.cursor() as cursor:
-                    await cursor.execute(_SELECT, (self._key(file),))
+                    await cursor.execute(_SELECT, (self._derive_key(file),))
                     row = await cursor.fetchone()
             except aiomysql.MySQLError as exc:
                 return CacheFailure(reason=str(exc))
@@ -59,11 +59,11 @@ class MysqlCache[Value: BaseModel](Cache[Value]):
         async with connection:
             try:
                 async with connection.cursor() as cursor:
-                    await cursor.execute(_INSERT, (self._key(file), stored))
+                    await cursor.execute(_INSERT, (self._derive_key(file), stored))
             except aiomysql.MySQLError as exc:
                 return CacheFailure(reason=str(exc))
         return None
 
-    def _key(self, file: SourceFile) -> str:
+    def _derive_key(self, file: SourceFile) -> str:
         normalized = self.normalizer.normalize(file.source)
         return hashlib.sha256(f"{self.namespace}\0{normalized}".encode()).hexdigest()

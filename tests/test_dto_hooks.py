@@ -7,7 +7,7 @@ from pydantic import PrivateAttr, ValidationError
 from agentic_hooks import ClaudeExitCode
 from agentic_hooks.classifier import SourceFile
 from agentic_hooks.classifier._jev import JevClassifier
-from agentic_hooks.classifier._openai import OpenAIClassifier
+from agentic_hooks.classifier._luna import LunaClassifier
 from agentic_hooks.classifier.cache.mysql import MysqlCache
 from agentic_hooks.classifier.cache.sqlite import SqliteCache
 from agentic_hooks.hooks.dto_method_check import CheckSuite, FileChecker
@@ -161,8 +161,8 @@ class TestTypeguardActionsStopHook:
 
 _CONFIGURED = {
     "classifier": {
-        "type": "openai",
-        "model": "gpt-x",
+        "type": "luna",
+        "model": "gpt-6-luna",
         "api_key": "secret",  # pragma: allowlist secret
     },
     "cache": {"type": "mysql", "connector": {"host": "db.example"}},
@@ -170,8 +170,8 @@ _CONFIGURED = {
 
 
 def _assert_configured(classifier: object) -> None:
-    assert isinstance(classifier, OpenAIClassifier)
-    assert classifier.model == "gpt-x"
+    assert isinstance(classifier, LunaClassifier)
+    assert classifier.model == "gpt-6-luna"
     assert isinstance(classifier.cache, MysqlCache)
     assert classifier.cache.connector.host == "db.example"
 
@@ -215,7 +215,7 @@ class TestConfiguredFromHookArguments:
         for checker in hook.checker.checkers:
             assert isinstance(checker, DtoMethodChecker | ValidatorChecker)
             classifier = checker.classifier
-            assert isinstance(classifier, OpenAIClassifier)
+            assert isinstance(classifier, LunaClassifier)
             cache = classifier.cache
             assert isinstance(cache, MysqlCache)
             namespaces.add(cache.namespace)
@@ -229,10 +229,13 @@ class TestConfiguredFromHookArguments:
 
     def test_a_classifier_that_cannot_be_built_is_a_configuration_error(self) -> None:
         with pytest.raises(
-            ValidationError, match="validation error for OpenAIClassifier"
+            ValidationError, match="validation error for LunaClassifier"
         ):
             HookFactory().create_hook(
-                {"type": "stop_dto_hook", "classifier": {"type": "openai"}}
+                {
+                    "type": "stop_dto_hook",
+                    "classifier": {"type": "luna", "unknown": "x"},
+                }
             )
 
     def test_an_invalid_classifier_argument_is_a_configuration_error(self) -> None:

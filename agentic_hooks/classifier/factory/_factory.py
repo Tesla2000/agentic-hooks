@@ -29,31 +29,33 @@ class ClassifierFactory[Verdicts: BaseModel](BaseModel):
     is_type_validator: InstanceOf[_IsTypeValidator] = IsTypeValidator()
 
     def create_classifier(self, config: Mapping[str, object]) -> Classifier[Verdicts]:
-        type_ = self._installed_type(config)
-        arguments = self._arguments(config)
+        type_ = self._pick_installed_type(config)
+        arguments = self._extract_arguments(config)
         match type_:
             case ClassifierType.JEV:
                 from agentic_hooks.classifier import _jev  # ignore
 
                 return _jev.JevClassifier.model_validate(arguments)
-            case ClassifierType.OPENAI:
-                from agentic_hooks.classifier import _openai  # ignore
+            case ClassifierType.LUNA:
+                from agentic_hooks.classifier import _luna  # ignore
 
-                return _openai.OpenAIClassifier.model_validate(arguments)
+                return _luna.LunaClassifier.model_validate(arguments)
             case _:
                 assert_never(type_)
 
-    def _installed_type(self, config: Mapping[str, object]) -> ClassifierType:
+    def _pick_installed_type(self, config: Mapping[str, object]) -> ClassifierType:
         type_ = ClassifierType(self.is_type_validator.validate_is_type(config))
-        if type_ not in ClassifierType.installed():
-            options = ", ".join(option.value for option in ClassifierType.installed())
+        if type_ not in ClassifierType.list_installed():
+            options = ", ".join(
+                option.value for option in ClassifierType.list_installed()
+            )
             raise ValueError(
                 f"{type_.value} needs the {type_.package} package, which is "
                 f"not installed; available: {options}"
             )
         return type_
 
-    def _arguments(self, config: Mapping[str, object]) -> dict[str, object]:
+    def _extract_arguments(self, config: Mapping[str, object]) -> dict[str, object]:
         return {
             name: value
             for name, value in config.items()

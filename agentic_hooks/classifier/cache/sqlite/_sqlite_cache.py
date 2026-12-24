@@ -36,7 +36,7 @@ class SqliteCache[Value: BaseModel](Cache[Value]):
         if not isinstance(connection, aiosqlite.Connection):
             return CacheFailure(reason=str(connection))
         try:
-            cursor = await connection.execute(_SELECT, (self._key(file),))
+            cursor = await connection.execute(_SELECT, (self._derive_key(file),))
             row = await cursor.fetchone()
         except sqlite3.Error as exc:
             return CacheFailure(reason=str(exc))
@@ -49,13 +49,13 @@ class SqliteCache[Value: BaseModel](Cache[Value]):
         if not isinstance(connection, aiosqlite.Connection):
             return CacheFailure(reason=str(connection))
         try:
-            await connection.execute(_INSERT, (self._key(file), stored))
+            await connection.execute(_INSERT, (self._derive_key(file), stored))
         except sqlite3.Error as exc:
             return CacheFailure(reason=str(exc))
         finally:
             await connection.close()
         return None
 
-    def _key(self, file: SourceFile) -> str:
+    def _derive_key(self, file: SourceFile) -> str:
         normalized = self.normalizer.normalize(file.source)
         return hashlib.sha256(f"{self.namespace}\0{normalized}".encode()).hexdigest()

@@ -54,7 +54,7 @@ The plugin installs the `typesafe` and `postgres` extras. A classifier or cache 
 | Extra | Package | Enables |
 | --- | --- | --- |
 | `typesafe` | `typesafe-sdk` | classifier `jev` (default) |
-| `openai` | `openai` | classifier `openai` |
+| `openai` | `openai` | classifier `luna` |
 | `mysql` | `aiomysql` | cache `mysql` |
 | `postgres` | `psycopg` | cache `postgres` (set `"type": "postgres"`) |
 
@@ -87,7 +87,8 @@ Edit checks. The edit hooks read the file as it will be after the edit. They ski
 
 Classifiers and caches. The DTO, name and branded-action hooks ask a classifier a question about each class or action, and cache the answer. Their `classifier` and `cache` keys choose the implementation:
 
-- `classifier`: `{"type": "jev"}` (default, TypeSafe `system_one`, reads `TYPESAFE_API_KEY`), `{"type": "openai", "model": ..., "api_key": ..., "base_url": ..., "prompt_cache": true, "prompt_cache_key": ...}`. For `openai`, `api_key` falls back to `OPENAI_API_KEY` and `base_url` to `OPENAI_BASE_URL`, so both can come from the environment. Requests send `prompt_cache_key` (derived from the instruction unless you set it) so OpenAI's prompt cache can reuse the shared instruction; set `prompt_cache` to `false` for a server that rejects the parameter. This is separate from the `cache` below, which stores the verdicts. A `True` answer counts as probability 1.0 and `False` as 0.0.
+- `classifier`: `{"type": "jev"}` (default, TypeSafe `system_one`, reads `TYPESAFE_API_KEY`). This is separate from the `cache` below, which stores the verdicts.
+- `classifier`: `{"type": "luna", "model": "gpt-6-luna", "api_key": ..., "base_url": ..., "prompt_cache_key": ...}`, OpenAI's Decisions API. Each verdict is one predicate question and its answer is that verdict's probability from 0 to 1, read by name. A refusal, a missing answer or an answer that is not a predicate fails the check closed. `api_key` falls back to `OPENAI_API_KEY` and `base_url` to `OPENAI_BASE_URL`, so both can come from the environment. `prompt_cache_key` is sent only when set.
 - `cache`: `{"type": "postgres", "connector": {...}}` (the connector reads `POSTGRES_URL` and `POSTGRES_CONNECT_TIMEOUT`, and an unreachable database blocks the check), `{"type": "sqlite"}` (the default, `$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`; set `connector.path` to change it), or `{"type": "mysql", "connector": {...}}`. The MySQL connector reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` and `MYSQL_CONNECT_TIMEOUT` when the config does not set them, and the database must exist.
 
 A cache entry is found by the normalized source (formatting and comments removed) and the name of the check, such as `ClassCriteria`. The prompt, the classifier and its model are not part of it, so changing any of them returns the old answers until the stored ones are removed or you use another database.
