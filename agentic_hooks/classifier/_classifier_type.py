@@ -5,7 +5,7 @@ from typing import Self
 
 class ClassifierType(str, Enum):
     JEV = "jev"
-    OPENAI = "openai"
+    LUNA = "luna"
 
     @property
     def package(self) -> str:
@@ -13,12 +13,12 @@ class ClassifierType(str, Enum):
         return _PACKAGES[self]
 
     @classmethod
-    def installed(cls) -> tuple[Self, ...]:
+    def list_installed(cls) -> tuple[Self, ...]:
         """The classifiers whose package is installed."""
         return tuple(type_ for type_ in cls if find_spec(type_.package) is not None)
 
 
 _PACKAGES = {
     ClassifierType.JEV: "typesafe_sdk",
-    ClassifierType.OPENAI: "openai",
+    ClassifierType.LUNA: "openai",
 }

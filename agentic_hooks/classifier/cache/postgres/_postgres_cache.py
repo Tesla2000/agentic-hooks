@@ -52,36 +52,38 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
     async def _read(self, file: SourceFile) -> str | None | CacheFailure:
         connection = await self.connector.connect()
         if isinstance(connection, psycopg.Error | OSError):
-            return self._failure(connection)
+            return self._report_failure(connection)
         async with connection:
             try:
                 async with connection.cursor() as cursor:
-                    await cursor.execute(_SELECT, (self.namespace, self._key(file)))
+                    await cursor.execute(
+                        _SELECT, (self.namespace, self._derive_key(file))
+                    )
                     row = await cursor.fetchone()
             except psycopg.Error as exc:
-                return self._failure(exc)
+                return self._report_failure(exc)
         return None if row is None else str(row[0])
 
     async def _write(self, file: SourceFile, stored: str) -> None | CacheFailure:
         connection = await self.connector.connect()
         if isinstance(connection, psycopg.Error | OSError):
-            return self._failure(connection)
+            return self._report_failure(connection)
         async with connection:
             try:
                 async with connection.cursor() as cursor:
-                    await cursor.execute(_INSERT, self._event(file, stored))
+                    await cursor.execute(_INSERT, self._record_event(file, stored))
             except psycopg.Error as exc:
-                return self._failure(exc)
+                return self._report_failure(exc)
         return None
 
-    def _key(self, file: SourceFile) -> str:
+    def _derive_key(self, file: SourceFile) -> str:
         normalized = self.normalizer.normalize(file.source)
         return hashlib.sha256(normalized.encode()).hexdigest()
 
-    def _event(self, file: SourceFile, stored: str) -> tuple[str, ...]:
+    def _record_event(self, file: SourceFile, stored: str) -> tuple[str, ...]:
         return (
             self.namespace,
-            self._key(file),
+            self._derive_key(file),
             self.normalizer.normalize(file.source),
             file.label,
             self.project,
@@ -89,5 +91,5 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
         )
 
     @staticmethod
-    def _failure(error: Exception) -> CacheFailure:
+    def _report_failure(error: Exception) -> CacheFailure:
         return CacheFailure(reason=f"PostgreSQL {type(error).__name__}")

@@ -25,6 +25,10 @@ def failed(stdout: str = "", stderr: str = "") -> CommandResult:
     return CommandResult(returncode=1, stdout=stdout, stderr=stderr)
 
 
+def nothing_collected(stdout: str = "no tests ran") -> CommandResult:
+    return CommandResult(returncode=5, stdout=stdout, stderr="")
+
+
 class ScriptedRunner(CommandRunner):
     """Answers each command with ``responder`` and remembers what it was asked."""
 

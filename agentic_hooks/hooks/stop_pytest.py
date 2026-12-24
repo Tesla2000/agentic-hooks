@@ -7,6 +7,8 @@
 Skips when uv is not installed. While the suite fails, the stop is blocked and
 the tail of the output is fed back, through the shared StopCheckpoint retry limit.
 STOP_PYTEST__COMMAND is a JSON list, e.g. ["uv", "run", "pytest", "-q"].
+A project with no tests passes: pytest exits with ``no_tests_code`` (5) when it
+collects nothing.
 """
 
 from typing import Literal
@@ -21,6 +23,7 @@ class PytestStopHook(StopCheckpoint):
     command: tuple[str, ...] = ("uv", "run", "pytest", "-q")
     required_program: str = "uv"
     success_code: int = 0
+    no_tests_code: int = 5
 
     @classmethod
     def identify(cls) -> str:
@@ -43,6 +46,9 @@ class PytestStopHook(StopCheckpoint):
         if not self.runner.is_available(self.required_program):
             return ""
         result = self.runner.run(self.command, cwd=self.project)
-        if result is None or result.returncode == self.success_code:
+        if result is None or result.returncode in (
+            self.success_code,
+            self.no_tests_code,
+        ):
             return ""
         return result.output

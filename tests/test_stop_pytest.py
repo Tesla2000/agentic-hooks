@@ -3,7 +3,7 @@ from pathlib import Path
 from agentic_hooks import ClaudeExitCode
 from agentic_hooks.hooks.stop_pytest import PytestStopHook
 from tests import payloads
-from tests.fakes import ScriptedRunner, failed, ok
+from tests.fakes import ScriptedRunner, failed, nothing_collected, ok
 
 
 def _hook(tmp_path: Path, runner: ScriptedRunner) -> PytestStopHook:
@@ -19,6 +19,11 @@ async def test_passing_suite_passes_the_gate(tmp_path: Path) -> None:
     runner = ScriptedRunner(responder=lambda command: ok("1 passed"))
     assert await _hook(tmp_path, runner).run(payloads.stop()) == ClaudeExitCode.SUCCESS
     assert runner.calls == [(("uv", "run", "pytest", "-q"), tmp_path, None)]
+
+
+async def test_a_project_with_no_tests_passes_the_gate(tmp_path: Path) -> None:
+    runner = ScriptedRunner(responder=lambda command: nothing_collected())
+    assert await _hook(tmp_path, runner).run(payloads.stop()) == ClaudeExitCode.SUCCESS
 
 
 async def test_failing_suite_blocks_with_its_output(
