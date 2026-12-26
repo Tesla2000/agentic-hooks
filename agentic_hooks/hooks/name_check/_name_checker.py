@@ -13,10 +13,8 @@ from agentic_hooks.classifier.factory import ClassifierFactory
 from agentic_hooks.classifier.model_provider import ModelProvider, Probability
 from agentic_hooks.hooks.dto_method_check import FileChecker
 from agentic_hooks.hooks.name_check._name_finder import NameFinder
-from agentic_hooks.hooks.name_check._name_form import (
-    NameForm,
-    NameFormProvider,
-)
+from agentic_hooks.hooks.name_check._name_form import NameForm
+from agentic_hooks.hooks.name_check._name_form_provider import NameFormProvider
 from agentic_hooks.hooks.name_check._name_kind import NameKind
 from agentic_hooks.hooks.name_check._wordnet_index import WordNetIndex
 

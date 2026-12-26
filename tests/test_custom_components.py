@@ -17,10 +17,8 @@ from agentic_hooks.classifier.cache.factory import CacheFactory
 from agentic_hooks.classifier.factory import ClassifierFactory
 from agentic_hooks.hooks import Hook
 from agentic_hooks.hooks.dto_method_check import CheckSuite
-from agentic_hooks.hooks.dto_method_check._class_criteria import (
-    ClassCriteria,
-    ClassVerdicts,
-)
+from agentic_hooks.hooks.dto_method_check._class_criteria import ClassCriteria
+from agentic_hooks.hooks.dto_method_check._class_verdicts import ClassVerdicts
 from agentic_hooks.hooks.dto_method_check._dto_method_checker import DtoMethodChecker
 from agentic_hooks.hooks.factory import HookFactory
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
