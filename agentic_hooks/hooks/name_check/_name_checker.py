@@ -14,7 +14,7 @@ from agentic_hooks.hooks.name_check._name_form import (
     NameFormProvider,
 )
 from agentic_hooks.hooks.name_check._name_kind import NameKind
-from agentic_hooks.hooks.name_check._word_dictionary import WordDictionary
+from agentic_hooks.hooks.name_check._wordnet_index import WordNetIndex
 
 NAME_INSTRUCTION = (
     "The text below is a single identifier from Python code. "
@@ -61,14 +61,14 @@ class NameChecker(FileChecker):
     )
     threshold: Probability = 0.35
     name_finder: NameFinder = Field(default_factory=NameFinder)
-    dictionary: WordDictionary = Field(default_factory=WordDictionary)
+    dictionary: WordNetIndex = Field(default_factory=WordNetIndex)
 
     async def check(self, files: tuple[SourceFile, ...]) -> str:
         reports = tuple(
             report for file in files for report in self.name_finder.find_reports(file)
         )
         looked_up = tuple(
-            self.dictionary.accepts(r.name, verb=r.kind is NameKind.method)
+            self.dictionary.classify(r.name, verb=r.kind is NameKind.method)
             for r in reports
         )
         unknown = tuple(
