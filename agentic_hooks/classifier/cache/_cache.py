@@ -1,4 +1,6 @@
+import asyncio
 from abc import ABC, abstractmethod
+from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, InstanceOf, ValidationError
 
@@ -17,6 +19,7 @@ class Cache[Value: BaseModel](BaseModel, ABC):
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
+    _reads_at_once: ClassVar[int] = 8
 
     model_provider: InstanceOf[ModelProvider[Value]]
 
@@ -25,6 +28,36 @@ class Cache[Value: BaseModel](BaseModel, ABC):
         if stored is None or isinstance(stored, CacheFailure):
             return stored
         return self._parse(stored)
+
+    async def get_all(
+        self, files: tuple[SourceFile, ...]
+    ) -> tuple[Value | None, ...] | CacheFailure:
+        """What ``get`` would return for each file, or the first failure."""
+        stored = await self._read_all(files)
+        if isinstance(stored, CacheFailure):
+            return stored
+        return tuple(None if text is None else self._parse(text) for text in stored)
+
+    async def _read_all(
+        self, files: tuple[SourceFile, ...]
+    ) -> tuple[str | None, ...] | CacheFailure:
+        """Reads file by file. A cache that can read many at once overrides this."""
+        slots = asyncio.Semaphore(self._reads_at_once)
+        results = await asyncio.gather(
+            *(self._read_within(slots, file) for file in files)
+        )
+        stored: list[str | None] = []
+        for result in results:
+            if isinstance(result, CacheFailure):
+                return result
+            stored.append(result)
+        return tuple(stored)
+
+    async def _read_within(
+        self, slots: asyncio.Semaphore, file: SourceFile
+    ) -> str | None | CacheFailure:
+        async with slots:
+            return await self._read(file)
 
     async def put(self, file: SourceFile, value: Value) -> None | CacheFailure:
         return await self._write(file, value.model_dump_json())
