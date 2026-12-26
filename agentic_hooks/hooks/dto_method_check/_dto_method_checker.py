@@ -7,8 +7,8 @@ from agentic_hooks.classifier.model_provider import (
     ModelProviderProtocol,
     Probability,
 )
-from agentic_hooks.hooks.dto_method_check._class_verdicts import ClassVerdicts
 from agentic_hooks.hooks.dto_method_check._class_method_report import ClassMethodReport
+from agentic_hooks.hooks.dto_method_check._class_verdicts import ClassVerdicts
 from agentic_hooks.hooks.dto_method_check._classifier_file_checker import (
     ClassifierFileChecker,
 )
