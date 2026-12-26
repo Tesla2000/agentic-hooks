@@ -17,7 +17,7 @@ class ActionFinder(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     check: str = "can_be_performed"
-    perform: str = "perform"
+    action_method: str = "perform"
     brand_member: str = "__"
     unreachable: str = "Never"
     guard: str = "TypeGuard"
@@ -26,7 +26,7 @@ class ActionFinder(BaseModel):
     new_type: str = "NewType"
     cast: str = "cast"
 
-    def reports(self, file: SourceFile) -> tuple[ActionReport, ...]:
+    def find_reports(self, file: SourceFile) -> tuple[ActionReport, ...]:
         try:
             tree = ast.parse(file.source)
         except (SyntaxError, ValueError):
@@ -36,45 +36,45 @@ class ActionFinder(BaseModel):
         )
         by_name = {node.name: node for node in classes}
         actions = tuple(node for node in classes if self._is_action(node))
-        uses = Counter(self._guarded(action) for action in actions)
+        uses = Counter(self._find_guarded(action) for action in actions)
         return tuple(
             ActionReport(
                 label=file.label,
                 name=action.name,
                 line=action.lineno,
                 source=self._source(action, by_name),
-                problems=self._problems(action, tree, by_name, uses),
-                unbranded_ruled_out=self._unbranded_ruled_out(action, tree, by_name),
+                problems=self._find_problems(action, tree, by_name, uses),
+                unbranded_ruled_out=self._is_unbranded_ruled_out(action, tree, by_name),
             )
             for action in actions
         )
 
     def _is_action(self, node: ast.ClassDef) -> bool:
-        check = self._method(node, self.check)
+        check = self._find_method(node, self.check)
         return (
             check is not None
-            and self._method(node, self.perform) is not None
+            and self._find_method(node, self.action_method) is not None
             and not self._is_abstract(check)
-            and self._guarded(node) not in self._type_parameters(node)
+            and self._find_guarded(node) not in self._collect_type_parameters(node)
         )
 
-    def _unbranded_ruled_out(
+    def _is_unbranded_ruled_out(
         self,
         action: ast.ClassDef,
         tree: ast.Module,
         by_name: dict[str, ast.ClassDef],
     ) -> bool:
         """Whether the code alone shows a private brand, or no check to brand."""
-        guarded = self._guarded(action)
+        guarded = self._find_guarded(action)
         brand = by_name.get(guarded)
         private_brand = guarded.startswith("_") and (
             self._is_new_type(tree, guarded)
             or (brand is not None and self._declares_member(brand))
         )
-        return private_brand or self._always_true(action)
+        return private_brand or self._is_always_true(action)
 
-    def _always_true(self, action: ast.ClassDef) -> bool:
-        check = self._method(action, self.check)
+    def _is_always_true(self, action: ast.ClassDef) -> bool:
+        check = self._find_method(action, self.check)
         statements = [] if check is None else check.body
         body = [
             statement for statement in statements if not isinstance(statement, ast.Expr)
@@ -85,28 +85,28 @@ class ActionFinder(BaseModel):
             case _:
                 return False
 
-    def _problems(
+    def _find_problems(
         self,
         action: ast.ClassDef,
         tree: ast.Module,
         by_name: dict[str, ast.ClassDef],
         uses: Counter[str],
     ) -> tuple[str, ...]:
-        guarded = self._guarded(action)
+        guarded = self._find_guarded(action)
         found = (
-            self._guard_problem(action),
+            self._find_guard_problem(action),
             self._perform_problem(action, guarded),
-            self._brand_problem(guarded, by_name, tree),
-            self._shared_problem(guarded, uses),
+            self._find_brand_problem(guarded, by_name, tree),
+            self._find_shared_problem(guarded, uses),
         )
         return tuple(problem for problem in found if problem)
 
-    def _guard_problem(self, action: ast.ClassDef) -> str:
-        check = self._method(action, self.check)
+    def _find_guard_problem(self, action: ast.ClassDef) -> str:
+        check = self._find_method(action, self.check)
         guard = None if check is None else self._guard(check)
         if guard is None:
             return "can_be_performed must return TypeGuard[<brand>]"
-        if self._guard_name(guard) == self.wrong_guard:
+        if self._read_guard_name(guard) == self.wrong_guard:
             return (
                 "can_be_performed returns TypeIs; use TypeGuard so the "
                 "negative branch is not narrowed"
@@ -114,8 +114,8 @@ class ActionFinder(BaseModel):
         return ""
 
     def _perform_problem(self, action: ast.ClassDef, guarded: str) -> str:
-        perform = self._method(action, self.perform)
-        taken = "" if perform is None else self._first_parameter(perform)
+        perform = self._find_method(action, self.action_method)
+        taken = "" if perform is None else self._read_first_parameter(perform)
         if not guarded or taken == guarded:
             return ""
         return (
@@ -123,7 +123,7 @@ class ActionFinder(BaseModel):
             f"can_be_performed narrows to `{guarded}`"
         )
 
-    def _brand_problem(
+    def _find_brand_problem(
         self,
         guarded: str,
         by_name: dict[str, ast.ClassDef],
@@ -133,7 +133,7 @@ class ActionFinder(BaseModel):
             return ""
         brand = by_name.get(guarded)
         if self._is_new_type(tree, guarded):
-            return self._new_type_problem(guarded, tree)
+            return self._find_new_type_problem(guarded, tree)
         if brand is None:
             return ""
         if not guarded.startswith("_") or not self._declares_member(brand):
@@ -146,7 +146,7 @@ class ActionFinder(BaseModel):
             return f"brand `{guarded}` is constructed or cast"
         return ""
 
-    def _new_type_problem(self, guarded: str, tree: ast.Module) -> str:
+    def _find_new_type_problem(self, guarded: str, tree: ast.Module) -> str:
         if not guarded.startswith("_"):
             return f"NewType brand `{guarded}` must be private"
         if self._is_forged(tree, guarded):
@@ -154,13 +154,13 @@ class ActionFinder(BaseModel):
         return ""
 
     @staticmethod
-    def _shared_problem(guarded: str, uses: Counter[str]) -> str:
+    def _find_shared_problem(guarded: str, uses: Counter[str]) -> str:
         if guarded and uses[guarded] > 1:
             return f"brand `{guarded}` is shared by {uses[guarded]} actions"
         return ""
 
     def _source(self, action: ast.ClassDef, by_name: dict[str, ast.ClassDef]) -> str:
-        brand = by_name.get(self._guarded(action))
+        brand = by_name.get(self._find_guarded(action))
         parts = (action, brand) if brand is not None else (action,)
         return "\n\n".join(ast.unparse(part) for part in parts)
 
@@ -197,8 +197,8 @@ class ActionFinder(BaseModel):
             for call in calls
         )
 
-    def _guarded(self, action: ast.ClassDef) -> str:
-        check = self._method(action, self.check)
+    def _find_guarded(self, action: ast.ClassDef) -> str:
+        check = self._find_method(action, self.check)
         guard = None if check is None else self._guard(check)
         return "" if guard is None else ast.unparse(guard.slice)
 
@@ -206,24 +206,26 @@ class ActionFinder(BaseModel):
         self, method: ast.FunctionDef | ast.AsyncFunctionDef
     ) -> ast.Subscript | None:
         returns = method.returns
-        if isinstance(returns, ast.Subscript) and self._guard_name(returns) in {
+        if isinstance(returns, ast.Subscript) and self._read_guard_name(returns) in {
             self.guard,
             self.wrong_guard,
         }:
             return returns
         return None
 
-    def _guard_name(self, guard: ast.Subscript) -> str:
+    def _read_guard_name(self, guard: ast.Subscript) -> str:
         return self._name(guard.value)
 
-    def _first_parameter(self, method: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+    def _read_first_parameter(
+        self, method: ast.FunctionDef | ast.AsyncFunctionDef
+    ) -> str:
         parameters = (*method.args.posonlyargs, *method.args.args)[1:]
         if not parameters or parameters[0].annotation is None:
             return ""
         return ast.unparse(parameters[0].annotation)
 
     @staticmethod
-    def _method(
+    def _find_method(
         node: ast.ClassDef, name: str
     ) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
         return next(
@@ -243,7 +245,7 @@ class ActionFinder(BaseModel):
         )
 
     @staticmethod
-    def _type_parameters(node: ast.ClassDef) -> frozenset[str]:
+    def _collect_type_parameters(node: ast.ClassDef) -> frozenset[str]:
         return frozenset(
             parameter.name
             for parameter in node.type_params

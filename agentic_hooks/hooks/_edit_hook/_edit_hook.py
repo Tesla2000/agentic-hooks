@@ -41,9 +41,11 @@ class EditHook(Hook, ABC):
     async def _message(self, payload: AnyEditPayload) -> str:
         preview = EditPreview(payload=payload)
         path = preview.path
-        if path.suffix not in self.suffixes or self.exclusions.excludes(path):
+        if path.suffix not in self.suffixes or self.exclusions.is_excluded(path):
             return ""
-        return await self._check(path, preview.resulting_source(self.reader.read(path)))
+        return await self._check(
+            path, preview.build_resulting_source(self.reader.read(path))
+        )
 
     @abstractmethod
     async def _check(self, path: Path, source: str) -> str: ...

@@ -4,7 +4,7 @@ from pydantic import Field, InstanceOf
 
 from agentic_hooks.classifier import (
     ClassificationFailure,
-    Classifies,
+    ClassifierProtocol,
     SourceFile,
 )
 from agentic_hooks.classifier.cache import Cache
@@ -45,7 +45,7 @@ class DtoMethodChecker(FileChecker):
             }
         )
     )
-    classifier: InstanceOf[Classifies[ClassVerdicts]] = Field(
+    classifier: InstanceOf[ClassifierProtocol[ClassVerdicts]] = Field(
         default_factory=lambda data: data["classifier_factory"].create_classifier(
             {
                 **data["classifier_config"],
@@ -59,7 +59,7 @@ class DtoMethodChecker(FileChecker):
 
     async def check(self, files: tuple[SourceFile, ...]) -> str:
         reports = tuple(
-            report for file in files for report in self.method_finder.reports(file)
+            report for file in files for report in self.method_finder.find_reports(file)
         )
         if not reports:
             return ""
@@ -68,7 +68,7 @@ class DtoMethodChecker(FileChecker):
             CLASS_INSTRUCTION,
         )
         if isinstance(verdicts, ClassificationFailure):
-            return self._failure(verdicts)
+            return self._fail(verdicts)
         return self._message(
             tuple(
                 report
@@ -97,7 +97,7 @@ class DtoMethodChecker(FileChecker):
         )
 
     @staticmethod
-    def _failure(failure: ClassificationFailure) -> str:
+    def _fail(failure: ClassificationFailure) -> str:
         return (
             "Blocked: could not get usable answers from the classifier on the "
             f"DTO check ({failure.reason}). This check fails closed. Fix the "

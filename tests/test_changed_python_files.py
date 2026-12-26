@@ -42,16 +42,18 @@ def test_lists_changed_and_untracked_python_files_outside_tests(
     (project / "tests" / "test_a.py").write_text("x = 2\n")
     (project / "gone.py").unlink()
     (project / "new.py").write_text("y = 1\n")
-    assert ChangedPythonFiles().names(project) == ("kept.py", "new.py")
+    assert ChangedPythonFiles().list_names(project) == ("kept.py", "new.py")
 
 
 def test_git_failure_means_no_names(tmp_path: Path) -> None:
     result = CommandResult(returncode=128, stdout="a.py\n", stderr="fatal")
-    assert ChangedPythonFiles(runner=_Scripted(result=result)).names(tmp_path) == ()
+    assert (
+        ChangedPythonFiles(runner=_Scripted(result=result)).list_names(tmp_path) == ()
+    )
 
 
 def test_git_that_cannot_run_means_no_names(tmp_path: Path) -> None:
-    assert ChangedPythonFiles(runner=_Scripted(result=None)).names(tmp_path) == ()
+    assert ChangedPythonFiles(runner=_Scripted(result=None)).list_names(tmp_path) == ()
 
 
 def test_source_reads_a_file_under_the_project(tmp_path: Path) -> None:

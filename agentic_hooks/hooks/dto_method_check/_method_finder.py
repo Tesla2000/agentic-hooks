@@ -27,7 +27,7 @@ class MethodFinder(BaseModel):
         }
     )
 
-    def reports(self, file: SourceFile) -> tuple[ClassMethodReport, ...]:
+    def find_reports(self, file: SourceFile) -> tuple[ClassMethodReport, ...]:
         try:
             tree = ast.parse(file.source)
         except (SyntaxError, ValueError):
@@ -42,7 +42,7 @@ class MethodFinder(BaseModel):
     def _is_protocol(self, node: ast.ClassDef) -> bool:
         """A Protocol only declares a shape, so it is never a data class."""
         return any(
-            self.decorator_name.of(
+            self.decorator_name.find_name(
                 base.value if isinstance(base, ast.Subscript) else base
             )
             == self.protocol
@@ -70,6 +70,6 @@ class MethodFinder(BaseModel):
         if method.name.startswith("__") and method.name.endswith("__"):
             return False
         return not any(
-            self.decorator_name.of(decorator) in self.allowed_decorators
+            self.decorator_name.find_name(decorator) in self.allowed_decorators
             for decorator in method.decorator_list
         )

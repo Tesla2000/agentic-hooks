@@ -45,7 +45,9 @@ class UnitTestGate(StopCheckpoint):
         return self._check(request.session_id)
 
     def _is_applicable(self, request: HookPayload) -> bool:
-        role = self.session_role.of(request.session_id, Path(request.transcript_path))
+        role = self.session_role.find_role(
+            request.session_id, Path(request.transcript_path)
+        )
         return (
             role == SessionRole.IMPLEMENTATION
             and (self.project / self.tests_dir).is_dir()

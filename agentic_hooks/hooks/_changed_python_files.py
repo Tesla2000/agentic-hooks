@@ -18,7 +18,7 @@ class ChangedPythonFiles(BaseModel):
     runner: CommandRunner = Field(default_factory=CommandRunner)
     reader: SourceReader = Field(default_factory=SourceReader)
 
-    def names(self, project: Path) -> tuple[str, ...]:
+    def list_names(self, project: Path) -> tuple[str, ...]:
         names = tuple(
             name
             for arguments in self.git_commands

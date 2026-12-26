@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from agentic_hooks.classifier import (
     ClassificationFailure,
     Classifier,
-    Classifies,
+    ClassifierProtocol,
     SourceFile,
 )
 from agentic_hooks.classifier.cache import CacheFailure
@@ -109,11 +109,11 @@ async def test_a_failure_is_not_cached() -> None:
 
 
 def test_a_classifier_is_what_checkers_need() -> None:
-    assert isinstance(_classifier(), Classifies)
+    assert isinstance(_classifier(), ClassifierProtocol)
 
 
 def test_an_object_without_the_methods_is_not() -> None:
-    assert not isinstance(object(), Classifies)
+    assert not isinstance(object(), ClassifierProtocol)
 
 
 def test_a_classifier_that_does_not_say_how_to_ask_cannot_be_built() -> None:

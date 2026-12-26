@@ -127,7 +127,7 @@ class _HookFactory:
 
 class _Runner(HooksRunner):
     @classmethod
-    def _hook_factor(cls) -> _HookFactory:
+    def _create_hook_factory(cls) -> _HookFactory:
         return _HookFactory()
 
 

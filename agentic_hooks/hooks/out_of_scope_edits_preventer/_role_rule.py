@@ -12,6 +12,6 @@ class RoleRule(BaseModel):
     only_inside: bool
     message: str
 
-    def blocks(self, parts: tuple[str, ...]) -> bool:
+    def is_blocking(self, parts: tuple[str, ...]) -> bool:
         inside = parts[: len(self.prefix)] == self.prefix
         return inside != self.only_inside

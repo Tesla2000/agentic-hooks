@@ -83,4 +83,4 @@ async def test_a_stop_without_background_tasks_plays() -> None:
 
 def test_the_score_is_configurable() -> None:
     notifier = Notifier(score=((440.0, 0.1),))
-    assert len(notifier._samples()) == 2 * _sample_count(notifier)
+    assert len(notifier._render_samples()) == 2 * _sample_count(notifier)

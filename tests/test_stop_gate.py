@@ -223,7 +223,7 @@ async def test_another_session_runs_the_gate(tmp_path: Path) -> None:
 
 
 async def test_skipping_can_be_turned_off(tmp_path: Path) -> None:
-    gate = _counting(tmp_path).model_copy(update={"skip_unchanged": False})
+    gate = _counting(tmp_path).model_copy(update={"is_unchanged_skipped": False})
     await gate.run(payloads.stop())
     await gate.run(payloads.stop())
     assert len(gate.runs) == 2

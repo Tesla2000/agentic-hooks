@@ -4,7 +4,7 @@ from pydantic import Field, InstanceOf
 
 from agentic_hooks.classifier import (
     ClassificationFailure,
-    Classifies,
+    ClassifierProtocol,
     SourceFile,
 )
 from agentic_hooks.classifier.cache import Cache
@@ -48,7 +48,7 @@ class ValidatorChecker(FileChecker):
             }
         )
     )
-    classifier: InstanceOf[Classifies[ValidatorVerdicts]] = Field(
+    classifier: InstanceOf[ClassifierProtocol[ValidatorVerdicts]] = Field(
         default_factory=lambda data: data["classifier_factory"].create_classifier(
             {
                 **data["classifier_config"],
@@ -62,7 +62,9 @@ class ValidatorChecker(FileChecker):
 
     async def check(self, files: tuple[SourceFile, ...]) -> str:
         reports = tuple(
-            report for file in files for report in self.validator_finder.reports(file)
+            report
+            for file in files
+            for report in self.validator_finder.find_reports(file)
         )
         if not reports:
             return ""
@@ -71,7 +73,7 @@ class ValidatorChecker(FileChecker):
             VALIDATOR_INSTRUCTION,
         )
         if isinstance(verdicts, ClassificationFailure):
-            return self._failure(verdicts)
+            return self._fail(verdicts)
         return self._message(
             tuple(
                 report
@@ -94,7 +96,7 @@ class ValidatorChecker(FileChecker):
         )
 
     @staticmethod
-    def _failure(failure: ClassificationFailure) -> str:
+    def _fail(failure: ClassificationFailure) -> str:
         return (
             "Blocked: could not get usable answers from the classifier on the "
             f"validator check ({failure.reason}). This check fails closed. Fix "

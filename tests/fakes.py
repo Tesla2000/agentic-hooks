@@ -73,7 +73,7 @@ class FakeFinder(ExecutableFinder):
 
 
 class FakeClassifier:
-    """A ``Classifies`` that answers every file with ``answer``.
+    """A ``ClassifierProtocol`` that answers every file with ``answer``.
 
     ``answer`` may be a verdict model, a ClassificationFailure, or a function
     from the file to either.

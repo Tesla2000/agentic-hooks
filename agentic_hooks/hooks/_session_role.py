@@ -16,7 +16,7 @@ class SessionRole(BaseModel):
     TITLE_TYPE: ClassVar[str] = "custom-title"
     PREFIXES: ClassVar[tuple[str, ...]] = (IMPLEMENTATION, TEST_TDD, TEST)
 
-    def of(self, session_id: str, transcript: Path) -> str:
+    def find_role(self, session_id: str, transcript: Path) -> str:
         title = self._title(session_id, transcript).lower()
         return next(
             (prefix for prefix in self.PREFIXES if title.startswith(prefix)),
@@ -29,13 +29,13 @@ class SessionRole(BaseModel):
         except OSError:
             return ""
         titles = [
-            self._entry_title(line, session_id)
+            self._read_entry_title(line, session_id)
             for line in lines
             if self.TITLE_TYPE in line
         ]
         return next((title for title in reversed(titles) if title), "")
 
-    def _entry_title(self, line: str, session_id: str) -> str:
+    def _read_entry_title(self, line: str, session_id: str) -> str:
         try:
             entry = json.loads(line)
         except ValueError:

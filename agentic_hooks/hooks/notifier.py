@@ -58,9 +58,9 @@ class Notifier(Hook):
         return not (isinstance(payload, StopPayload) and payload.background_tasks)
 
     def _play(self) -> None:
-        self.runner.run(self.player, stdin=self._samples())
+        self.runner.run(self.player, stdin=self._render_samples())
 
-    def _samples(self) -> bytes:
+    def _render_samples(self) -> bytes:
         samples = [
             sample for freq, gap in self.score for sample in self._note(freq, gap)
         ]
@@ -76,13 +76,13 @@ class Notifier(Hook):
         return [
             int(
                 math.sin(2 * math.pi * freq * i / self.rate)
-                * self._envelope(i, n)
+                * self._compute_envelope(i, n)
                 * self.vol
                 * self.amplitude
             )
             for i in range(n)
         ]
 
-    def _envelope(self, i: int, n: int) -> float:
+    def _compute_envelope(self, i: int, n: int) -> float:
         fade_n = int(self.rate * self.fade)
         return min(1.0, i / fade_n, (n - i) / fade_n)

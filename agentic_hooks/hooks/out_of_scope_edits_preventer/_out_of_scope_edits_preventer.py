@@ -72,24 +72,26 @@ class OutOfScopeEditsPreventer(Hook):
     ) -> Literal[ClaudeExitCode.SUCCESS, ClaudeExitCode.BLOCKING_ERROR]:
         if not isinstance(payload, AnyEditPayload):
             return ClaudeExitCode.SUCCESS
-        reason = self.blocked_reason(payload)
+        reason = self.find_block_reason(payload)
         if not reason:
             return ClaudeExitCode.SUCCESS
         sys.stderr.write(reason)
         return ClaudeExitCode.BLOCKING_ERROR
 
-    def blocked_reason(self, payload: AnyEditPayload) -> str:
-        parts = self._relative_parts(EditPreview(payload=payload).path)
-        role = self.session_role.of(payload.session_id, Path(payload.transcript_path))
+    def find_block_reason(self, payload: AnyEditPayload) -> str:
+        parts = self._split_relative_parts(EditPreview(payload=payload).path)
+        role = self.session_role.find_role(
+            payload.session_id, Path(payload.transcript_path)
+        )
         rule = next((rule for rule in self.rules if rule.role == role), None)
         exempt = parts[:1] == (self.config_dir,)
         return (
             rule.message
-            if rule is not None and not exempt and rule.blocks(parts)
+            if rule is not None and not exempt and rule.is_blocking(parts)
             else ""
         )
 
-    def _relative_parts(self, file_path: Path) -> tuple[str, ...]:
+    def _split_relative_parts(self, file_path: Path) -> tuple[str, ...]:
         project = self.project_dir.resolve()
         target = (project / file_path).resolve()
         if not target.is_relative_to(project):

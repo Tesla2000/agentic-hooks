@@ -15,13 +15,13 @@ _ONE_PUBLIC = "class One:\n    pass\n\n\nclass _Two:\n    pass\n"
 class TestProjectPaths:
     def test_path_inside_the_project_is_relative(self, tmp_path: Path) -> None:
         paths = ProjectPaths(project=tmp_path)
-        assert paths.relative(tmp_path / "a" / "b.py") == "a/b.py"
+        assert paths.find_relative(tmp_path / "a" / "b.py") == "a/b.py"
 
     def test_path_outside_the_project_has_no_relative_form(
         self, tmp_path: Path
     ) -> None:
         paths = ProjectPaths(project=tmp_path / "project")
-        assert paths.relative(tmp_path / "other.py") is None
+        assert paths.find_relative(tmp_path / "other.py") is None
 
     def test_project_defaults_to_the_environment(self, tmp_path: Path) -> None:
         assert ProjectPaths().project == tmp_path.resolve()
@@ -36,18 +36,18 @@ class TestProjectPaths:
 class TestEditExclusions:
     def test_test_files_are_excluded(self, tmp_path: Path) -> None:
         exclusions = EditExclusions(project_paths=ProjectPaths(project=tmp_path))
-        assert exclusions.excludes(tmp_path / "tests" / "a.py")
-        assert exclusions.excludes(tmp_path / "pkg" / "tests" / "a.py")
+        assert exclusions.is_excluded(tmp_path / "tests" / "a.py")
+        assert exclusions.is_excluded(tmp_path / "pkg" / "tests" / "a.py")
 
     def test_other_files_are_not(self, tmp_path: Path) -> None:
         exclusions = EditExclusions(project_paths=ProjectPaths(project=tmp_path))
-        assert not exclusions.excludes(tmp_path / "pkg" / "a.py")
+        assert not exclusions.is_excluded(tmp_path / "pkg" / "a.py")
 
     def test_files_outside_the_project_are_never_excluded(self, tmp_path: Path) -> None:
         exclusions = EditExclusions(
             patterns=("*",), project_paths=ProjectPaths(project=tmp_path / "p")
         )
-        assert not exclusions.excludes(tmp_path / "other.py")
+        assert not exclusions.is_excluded(tmp_path / "other.py")
 
 
 class TestPublicClassHook:

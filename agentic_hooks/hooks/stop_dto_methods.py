@@ -48,7 +48,7 @@ class DtoStopHook(StopCheckpoint):
         project = self.project
         files = tuple(
             SourceFile(label=path, source=source)
-            for path in self.changed_files.names(project)
+            for path in self.changed_files.list_names(project)
             if (source := self.changed_files.source(project, path)) is not None
         )
         return await self.checker.check(files)

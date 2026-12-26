@@ -19,8 +19,8 @@ class EditExclusions(BaseModel):
     patterns: tuple[str, ...] = ("tests/*", "*/tests/*")
     project_paths: ProjectPaths = Field(default_factory=ProjectPaths)
 
-    def excludes(self, path: Path) -> bool:
-        relative = self.project_paths.relative(path)
+    def is_excluded(self, path: Path) -> bool:
+        relative = self.project_paths.find_relative(path)
         if relative is None:
             return False
         return any(fnmatchcase(relative, pattern) for pattern in self.patterns)

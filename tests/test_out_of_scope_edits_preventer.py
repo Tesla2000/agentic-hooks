@@ -34,7 +34,7 @@ def test_rule_blocks_by_prefix(
     only_inside: bool, parts: tuple[str, ...], blocked: bool
 ) -> None:
     rule = RoleRule(role="r", prefix=("tests",), only_inside=only_inside, message="m")
-    assert rule.blocks(parts) is blocked
+    assert rule.is_blocking(parts) is blocked
 
 
 @pytest.mark.parametrize(
