@@ -1,4 +1,5 @@
-from ._action_verdicts import ActionCriteria, ActionVerdicts
+from ._action_criteria import ActionCriteria
+from ._action_verdicts import ActionVerdicts
 from ._check_suite import CheckSuite
 from ._class_criteria import ClassCriteria
 from ._classifier_file_checker import ClassifierFileChecker

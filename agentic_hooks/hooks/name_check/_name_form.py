@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from agentic_hooks.classifier.model_provider import ModelProvider, Probability
+from agentic_hooks.classifier.model_provider import Probability
 
 
 class NameForm(BaseModel):
@@ -10,8 +10,3 @@ class NameForm(BaseModel):
         description="The identifier can be read as a command telling someone "
         "to do something, like `get_level` or `run`."
     )
-
-
-class NameFormProvider(ModelProvider[NameForm]):
-    def get_model(self) -> type[NameForm]:
-        return NameForm

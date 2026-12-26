@@ -1,4 +1,4 @@
-from agentic_hooks.hooks.dto_method_check._action_verdicts import ActionCriteria
+from agentic_hooks.hooks.dto_method_check._action_criteria import ActionCriteria
 from agentic_hooks.hooks.dto_method_check._class_criteria import ClassCriteria
 from agentic_hooks.hooks.dto_method_check._file_verdicts import FileVerdicts
 from agentic_hooks.hooks.dto_method_check._validator_criteria import (

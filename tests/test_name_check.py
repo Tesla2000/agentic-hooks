@@ -18,7 +18,8 @@ from agentic_hooks.claude_exit_code import ClaudeExitCode
 from agentic_hooks.hooks.name_check import NameChecker
 from agentic_hooks.hooks.name_check._name_checker import NAME_INSTRUCTION
 from agentic_hooks.hooks.name_check._name_finder import NameFinder
-from agentic_hooks.hooks.name_check._name_form import NameForm, NameFormProvider
+from agentic_hooks.hooks.name_check._name_form import NameForm
+from agentic_hooks.hooks.name_check._name_form_provider import NameFormProvider
 from agentic_hooks.hooks.name_check._name_kind import NameKind
 from agentic_hooks.hooks.name_check._wordnet_index import WordNetIndex
 from agentic_hooks.hooks.pre_edit_names import PreEditNameHook

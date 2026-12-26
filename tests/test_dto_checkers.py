@@ -11,17 +11,13 @@ from agentic_hooks.hooks.dto_method_check import (
     FileChecker,
     FileCriteria,
 )
-from agentic_hooks.hooks.dto_method_check._class_criteria import (
-    ClassCriteria,
-    ClassVerdicts,
-)
+from agentic_hooks.hooks.dto_method_check._class_criteria import ClassCriteria
+from agentic_hooks.hooks.dto_method_check._class_verdicts import ClassVerdicts
 from agentic_hooks.hooks.dto_method_check._dto_method_checker import DtoMethodChecker
 from agentic_hooks.hooks.dto_method_check._file_verdicts import FileVerdicts
 from agentic_hooks.hooks.dto_method_check._validator_checker import ValidatorChecker
-from agentic_hooks.hooks.dto_method_check._validator_criteria import (
-    ValidatorCriteria,
-    ValidatorVerdicts,
-)
+from agentic_hooks.hooks.dto_method_check._validator_criteria import ValidatorCriteria
+from agentic_hooks.hooks.dto_method_check._validator_verdicts import ValidatorVerdicts
 from agentic_hooks.hooks.stop_typeguard_actions._branded_review_checker import (
     BrandedReviewChecker,
 )

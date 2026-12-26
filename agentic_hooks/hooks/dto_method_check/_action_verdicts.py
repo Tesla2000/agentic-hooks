@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from agentic_hooks.classifier.model_provider import ModelProvider, Probability
+from agentic_hooks.classifier.model_provider import Probability
 
 
 class ActionVerdicts(BaseModel):
@@ -31,8 +31,3 @@ class ActionVerdicts(BaseModel):
             "perform is not proven to be validated."
         )
     )
-
-
-class ActionCriteria(ModelProvider[ActionVerdicts]):
-    def get_model(self) -> type[ActionVerdicts]:
-        return ActionVerdicts

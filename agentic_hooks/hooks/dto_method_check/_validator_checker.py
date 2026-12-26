@@ -11,9 +11,7 @@ from agentic_hooks.hooks.dto_method_check._classifier_file_checker import (
     ClassifierFileChecker,
 )
 from agentic_hooks.hooks.dto_method_check._file_criteria import FileCriteria
-from agentic_hooks.hooks.dto_method_check._validator_criteria import (
-    ValidatorVerdicts,
-)
+from agentic_hooks.hooks.dto_method_check._validator_verdicts import ValidatorVerdicts
 from agentic_hooks.hooks.dto_method_check._validator_finder import ValidatorFinder
 from agentic_hooks.hooks.dto_method_check._validator_report import ValidatorReport
 
