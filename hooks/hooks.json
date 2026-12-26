@@ -25,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" ${AGENTIC_HOOKS_PRE_TOOL_USE_EDIT_EXTRAS:---extra typesafe --extra postgres} python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_PRE_TOOL_USE_EDIT:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/pre_tool_use_edit.json\")}\"",
+            "command": "PYTHONPYCACHEPREFIX=\"${CLAUDE_PROJECT_DIR:-$PWD}/.claude/cache/pycache\" uv run --project \"${CLAUDE_PLUGIN_ROOT}\" ${AGENTIC_HOOKS_PRE_TOOL_USE_EDIT_EXTRAS:---extra typesafe --extra postgres} python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_PRE_TOOL_USE_EDIT:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/pre_tool_use_edit.json\")}\"",
             "timeout": 180
           }
         ]
