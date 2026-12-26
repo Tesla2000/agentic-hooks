@@ -1,84 +1,45 @@
-from collections.abc import Mapping
+from typing import ClassVar
 
 from pydantic import Field, InstanceOf
 
-from agentic_hooks.classifier import (
-    ClassificationFailure,
-    ClassifierProtocol,
-    SourceFile,
+from agentic_hooks.classifier import SourceFile
+from agentic_hooks.classifier.model_provider import (
+    ModelProviderProtocol,
+    Probability,
 )
-from agentic_hooks.classifier.cache import Cache
-from agentic_hooks.classifier.cache.factory import CacheFactory
-from agentic_hooks.classifier.factory import ClassifierFactory
-from agentic_hooks.classifier.model_provider import ModelProvider, Probability
-from agentic_hooks.hooks.dto_method_check._class_criteria import (
-    ClassCriteria,
-    ClassVerdicts,
-)
+from agentic_hooks.hooks.dto_method_check._class_criteria import ClassVerdicts
 from agentic_hooks.hooks.dto_method_check._class_method_report import ClassMethodReport
-from agentic_hooks.hooks.dto_method_check._file_checker import FileChecker
+from agentic_hooks.hooks.dto_method_check._classifier_file_checker import (
+    ClassifierFileChecker,
+)
+from agentic_hooks.hooks.dto_method_check._file_criteria import FileCriteria
 from agentic_hooks.hooks.dto_method_check._method_finder import MethodFinder
 
-CLASS_INSTRUCTION = "Is the Python class below a data class (DTO)?"
 
-
-class DtoMethodChecker(FileChecker):
+class DtoMethodChecker(ClassifierFileChecker[ClassMethodReport, ClassVerdicts]):
     """Blocks classes whose probability of being a data class reaches ``threshold``."""
 
-    model_provider: InstanceOf[ModelProvider[ClassVerdicts]] = Field(
-        default_factory=ClassCriteria
-    )
-    cache_factory: InstanceOf[CacheFactory[ClassVerdicts]] = Field(
-        default_factory=CacheFactory[ClassVerdicts]
-    )
-    classifier_factory: InstanceOf[ClassifierFactory[ClassVerdicts]] = Field(
-        default_factory=ClassifierFactory[ClassVerdicts]
-    )
-    cache_config: Mapping[str, object] = {"type": "sqlite"}
-    classifier_config: Mapping[str, object] = {"type": "jev"}
-    cache: InstanceOf[Cache[ClassVerdicts]] = Field(
-        default_factory=lambda data: data["cache_factory"].create_cache(
-            {
-                **data["cache_config"],
-                "model_provider": data["model_provider"],
-                "namespace": ClassCriteria.__name__,
-            }
-        )
-    )
-    classifier: InstanceOf[ClassifierProtocol[ClassVerdicts]] = Field(
-        default_factory=lambda data: data["classifier_factory"].create_classifier(
-            {
-                **data["classifier_config"],
-                "model_provider": data["model_provider"],
-                "cache": data["cache"],
-            }
-        )
+    title: ClassVar[str] = "DTO check"
+
+    model_provider: InstanceOf[ModelProviderProtocol[ClassVerdicts]] = Field(
+        default_factory=FileCriteria
     )
     method_finder: MethodFinder = Field(default_factory=MethodFinder)
     threshold: Probability = 0.5
 
-    async def check(self, files: tuple[SourceFile, ...]) -> str:
-        reports = tuple(
-            report for file in files for report in self.method_finder.find_reports(file)
-        )
-        if not reports:
-            return ""
-        verdicts = await self.classifier.classify_all(
-            tuple(SourceFile(label=r.label, source=r.source) for r in reports),
-            CLASS_INSTRUCTION,
-        )
-        if isinstance(verdicts, ClassificationFailure):
-            return self._fail(verdicts)
-        return self._message(
-            tuple(
-                report
-                for report, verdict in zip(reports, verdicts, strict=True)
-                if verdict.data >= self.threshold
-            )
-        )
+    def _find_reports(self, file: SourceFile) -> tuple[ClassMethodReport, ...]:
+        return self.method_finder.find_reports(file)
 
-    @staticmethod
-    def _message(offenders: tuple[ClassMethodReport, ...]) -> str:
+    def _message(
+        self,
+        reports: tuple[ClassMethodReport, ...],
+        verdicts: tuple[ClassVerdicts, ...],
+    ) -> str:
+        offenders = tuple(
+            report
+            for report, verdict in zip(reports, verdicts, strict=True)
+            if verdict.data >= self.threshold
+        )
         if not offenders:
             return ""
         lines = "".join(
@@ -94,12 +55,4 @@ class DtoMethodChecker(FileChecker):
             "class: dunders, @property (incl. setter/deleter, "
             "cached_property), @computed_field, @field_validator, "
             "@model_validator.\n"
-        )
-
-    @staticmethod
-    def _fail(failure: ClassificationFailure) -> str:
-        return (
-            "Blocked: could not get usable answers from the classifier on the "
-            f"DTO check ({failure.reason}). This check fails closed. Fix the "
-            "classifier's configuration or ask the user.\n"
         )

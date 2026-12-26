@@ -20,13 +20,10 @@
     "type": "parallel_runner_hook",
     "hooks": [
       {
-        "type": "stop_dto_hook"
+        "type": "stop_file_checks_hook"
       },
       {
         "type": "stop_name_hook"
-      },
-      {
-        "type": "stop_branded_actions_hook"
       }
     ]
   }

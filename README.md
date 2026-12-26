@@ -79,19 +79,20 @@ Every hook is configured by a JSON object whose `type` names the hook. The table
 | [`unit_test_gate`](#unit_test_gate) | Stop | Runs the unit tests in implementation sessions |
 | [`stop_dto_hook`](#stop_dto_hook) | Stop | The DTO check on every changed Python file |
 | [`stop_branded_actions_hook`](#stop_branded_actions_hook) | Stop | Reviews the branded type guard pattern of changed action classes |
+| [`stop_file_checks_hook`](#stop_file_checks_hook) | Stop | The DTO check and the branded action review as one gate |
 | [`parallel_runner_hook`](#parallel_runner_hook) | any | Runs child hooks at the same time |
 
-Gates. `precommit_gate`, `stop_pytest_hook`, `unit_test_gate`, `stop_dto_hook`, `stop_name_hook` and `stop_branded_actions_hook` are Stop gates. While a gate fails it blocks the stop (exit code 2) and feeds the failure back, with a note to ask the user through `AskUserQuestion` if Claude cannot fix it. After 2 failures in a row (`max_failures`) the gate lets the stop happen, with a message that the issues were not fixed, so a session cannot loop forever. Each gate keeps its failure count in the system temp directory. A gate that passed is skipped on the next Stop while the work tree is the same as when it passed (`is_unchanged_skipped`, default `true`). The state is HEAD, the tracked changes and the contents of untracked files, nested repositories included, and it is kept per session and gate. A gate that failed, or ran outside a git repository, always runs again.
+Gates. `precommit_gate`, `stop_pytest_hook`, `unit_test_gate`, `stop_dto_hook`, `stop_name_hook`, `stop_branded_actions_hook` and `stop_file_checks_hook` are Stop gates. While a gate fails it blocks the stop (exit code 2) and feeds the failure back, with a note to ask the user through `AskUserQuestion` if Claude cannot fix it. After 2 failures in a row (`max_failures`) the gate lets the stop happen, with a message that the issues were not fixed, so a session cannot loop forever. Each gate keeps its failure count in the system temp directory. A gate that passed is skipped on the next Stop while the work tree is the same as when it passed (`is_unchanged_skipped`, default `true`). The state is HEAD, the tracked changes and the contents of untracked files, nested repositories included, and it is kept per session and gate. A gate that failed, or ran outside a git repository, always runs again.
 
 Edit checks. The edit hooks read the file as it will be after the edit. They skip anything that is not a `.py` file (`suffixes`) and anything under `tests/` (`exclusions`).
 
-Classifiers and caches. The DTO, name and branded-action hooks ask a classifier a question about each class or action, and cache the answer. Their `classifier` and `cache` keys choose the implementation:
+Classifiers and caches. The DTO, name and branded-action hooks ask a classifier questions and cache the answers. The name hooks ask about each name on its own. The DTO and branded-action hooks send each file once, with every verdict about it in that one request, and share the cached answer. Their `classifier` and `cache` keys choose the implementation:
 
 - `classifier`: `{"type": "jev"}` (default, TypeSafe `system_one`, reads `TYPESAFE_API_KEY`). This is separate from the `cache` below, which stores the verdicts.
 - `classifier`: `{"type": "luna", "model": "gpt-6-luna", "api_key": ..., "base_url": ..., "prompt_cache_key": ...}`, OpenAI's Decisions API. Each verdict is one predicate question and its answer is that verdict's probability from 0 to 1, read by name. A refusal, a missing answer or an answer that is not a predicate fails the check closed. `api_key` falls back to `OPENAI_API_KEY` and `base_url` to `OPENAI_BASE_URL`, so both can come from the environment. `prompt_cache_key` is sent only when set.
 - `cache`: `{"type": "postgres", "connector": {...}}` (the connector reads `POSTGRES_URL` and `POSTGRES_CONNECT_TIMEOUT`, and an unreachable database blocks the check), `{"type": "sqlite"}` (the default, `$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`; set `connector.path` to change it), or `{"type": "mysql", "connector": {...}}`. The MySQL connector reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` and `MYSQL_CONNECT_TIMEOUT` when the config does not set them, and the database must exist.
 
-A cache entry is found by the normalized source (formatting and comments removed) and the name of the check, such as `ClassCriteria`. The prompt, the classifier and its model are not part of it, so changing any of them returns the old answers until the stored ones are removed or you use another database.
+A cache entry is found by the normalized source (formatting and comments removed) and the name of the check, such as `FileCriteria`. The prompt, the classifier and its model are not part of it, so changing any of them returns the old answers until the stored ones are removed or you use another database.
 
 A cache has two methods, `get` and `set`. `set` adds a value to the end of that entry's sequence and never changes or deletes an earlier one. `get` returns the last value, so the newest wins and the older ones stay as the history. Every cache stores the sequence as rows of a `verdict_events` table. A cache hit adds nothing. The `postgres` rows hold `recorded_at`, `check_name`, `code_hash`, the normalized `code`, the file (`label`), the `project` and the `verdict`. The `sqlite` and `mysql` rows hold `recorded_at`, the key and the value. Databases written by an earlier version keep their old `verdicts` table, which is no longer read.
 
@@ -191,7 +192,7 @@ Stop gate for implementation sessions only. It runs `uv run pytest tests/unit -q
 
 ### stop_dto_hook
 
-Stop gate. It runs the DTO check on every changed Python file and sends them to the classifier in one batch. A file with a finding blocks the stop. A missing API key, an API error or an invalid answer blocks as well, so the check fails closed. It takes `classifier` and `cache` keys.
+Stop gate. It runs the DTO check on every changed Python file, with one classifier request per file that has something to check. A file with a finding blocks the stop. A missing API key, an API error or an invalid answer blocks as well, so the check fails closed. It takes `classifier` and `cache` keys.
 
 ```json
 {"type": "stop_dto_hook", "classifier": {"type": "jev"}, "cache": {"type": "sqlite"}}
@@ -205,10 +206,17 @@ Stop gate. It reviews the action classes (classes that define `can_be_performed`
 {"type": "stop_branded_actions_hook", "classifier": {"type": "jev"}}
 ```
 
+### stop_file_checks_hook
+
+Stop gate. It runs what `stop_dto_hook` and `stop_branded_actions_hook` run, one check after another, so each file is one classifier request. Its findings share one retry count. The shipped `stop.json` uses it instead of the two separate gates, which stay available on their own. It takes `classifier` and `cache` keys.
+
+```json
+{"type": "stop_file_checks_hook", "classifier": {"type": "jev"}, "cache": {"type": "sqlite"}}
+```
+
 ### parallel_runner_hook
 
 Runs the `hooks` list at the same time. Every child runs to completion even if another fails, and a failing child counts as a blocking error. The result is the most severe exit code of the children. The shipped `stop.json` uses it to run the notifier and the gates in parallel.
-
 ```json
 {"type": "parallel_runner_hook", "hooks": [{"type": "notifier"}, {"type": "stop_pytest_hook"}]}
 ```
@@ -216,13 +224,13 @@ Runs the `hooks` list at the same time. Every child runs to completion even if a
 ## Code-shape checks
 
 - `public_class_hook` (PreToolUse, edits) blocks an edit that leaves a module with more than one public class.
-- `pre_edit_dto_hook` (PreToolUse, edits) and `stop_dto_hook` (Stop) run the DTO method check. It blocks a data class (DTO) that defines methods, and a `@model_validator` that the classifier says could be written as type hints (a `Literal` or union, an `Annotated` constraint, or a narrower subclass). A validator that needs runtime logic passes. Jev answers every item in one call per run, and the stop hook batches all changed files into that call.
-- `stop_branded_actions_hook` (Stop) runs the branded-action review described above. It reuses the cache of the DTO check.
+- `pre_edit_dto_hook` (PreToolUse, edits) and `stop_dto_hook` (Stop) run the DTO method check. It blocks a data class (DTO) that defines methods, and a `@model_validator` that the classifier says could be written as type hints (a `Literal` or union, an `Annotated` constraint, or a narrower subclass). A validator that needs runtime logic passes. Each file is one classifier request, so a yes applies to every candidate of that kind in the file.
+- `stop_branded_actions_hook` (Stop) runs the branded-action review described above. It reuses the cache of the DTO check: the request for a file already carries the action verdicts.
 - Files under `tests/` are exempt from these checks.
 
 ## Writing your own hook, cache or classifier
 
-The built-in factories match on a fixed set of types, so a new type is added by a subclass of the factory. `tests/test_custom_components.py` shows the whole pattern: a user cache, classifier and hook, a `HooksRunner` subclass with its own hook factory, and a `CacheFactory` and `ClassifierFactory` subclass that adds the new types. The hooks and the check suite pass only the `classifier` and `cache` configs down, so a custom type reaches a built-in hook through the checker's `cache_factory` and `classifier_factory` fields, or as an instance.
+The built-in factories match on a fixed set of types, so a new type is added by a subclass of the factory. `tests/test_custom_components.py` shows the whole pattern: a user cache, classifier and hook, a `HooksRunner` subclass with its own hook factory, and a `CacheFactory` and `ClassifierFactory` subclass that adds the new types. The hooks and the check suite pass only the `classifier` and `cache` configs down, so a custom type reaches a built-in hook through the checker's `cache_factory` and `classifier_factory` fields, or as an instance. A custom classifier should return an instance of `self.model_provider.get_model()`; a cached answer that does not fit that model is asked again.
 
 ## Development
 
@@ -255,9 +263,9 @@ The cache is built the way a check builds its own, so any check works, including
 | Check | `--model-provider` | `--namespace` |
 | --- | --- | --- |
 | names | `agentic_hooks.hooks.name_check.NameFormProvider` | `NameForm` |
-| classes | `agentic_hooks.hooks.dto_method_check.ClassCriteria` | `ClassCriteria` |
-| validators | `agentic_hooks.hooks.dto_method_check.ValidatorCriteria` | `ValidatorCriteria` |
-| actions | `agentic_hooks.hooks.stop_typeguard_actions.ActionCriteria` | `ActionCriteria` |
+| classes, validators and actions | `agentic_hooks.hooks.dto_method_check.FileCriteria` | `FileCriteria` |
+
+For `names`, `--source` is the bare identifier. For the other row it is the whole file, and `--verdict` holds all of `data`, `hints`, `redundant_check`, `incomplete_check` and `unbranded`.
 
 | Option | Meaning |
 | --- | --- |

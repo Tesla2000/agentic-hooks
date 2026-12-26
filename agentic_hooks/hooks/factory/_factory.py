@@ -14,6 +14,7 @@ from agentic_hooks.hooks.pre_edit_detectors import PreEditDetectorsHook
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
 from agentic_hooks.hooks.pre_edit_names import PreEditNameHook
 from agentic_hooks.hooks.stop_dto_methods import DtoStopHook
+from agentic_hooks.hooks.stop_file_checks import FileChecksStopHook
 from agentic_hooks.hooks.stop_names import StopNameHook
 from agentic_hooks.hooks.stop_precommit import PrecommitGate
 from agentic_hooks.hooks.stop_pytest import PytestStopHook
@@ -35,7 +36,7 @@ class HookFactory(BaseModel):
     is_type_validator: InstanceOf[_IsTypeValidator] = IsTypeValidator()
 
     def create_hook(self, config: Mapping[str, object]) -> Hook:
-        type_ = HookType(self.is_type_validator.validate_is_type(config))
+        type_ = HookType(str(self.is_type_validator.validate_is_type(config)))
         match type_:
             case HookType.OUT_OF_SCOPE_EDITS_PREVENTER:
                 return OutOfScopeEditsPreventer.model_validate(config)
@@ -59,6 +60,8 @@ class HookFactory(BaseModel):
                 return DtoStopHook.model_validate(config)
             case HookType.STOP_BRANDED_ACTIONS_HOOK:
                 return TypeguardActionsStopHook.model_validate(config)
+            case HookType.STOP_FILE_CHECKS_HOOK:
+                return FileChecksStopHook.model_validate(config)
             case HookType.PRE_EDIT_NAME_HOOK:
                 return PreEditNameHook.model_validate(config)
             case HookType.STOP_NAME_HOOK:

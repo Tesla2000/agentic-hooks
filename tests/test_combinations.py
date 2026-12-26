@@ -21,6 +21,13 @@ from tests.chat_server import ChatServer
 from tests.fakes import MysqlDatabase, PostgresDatabase
 
 _DTO_WITH_A_METHOD = "class Resources:\n    wood: int\n\n    def total(self) -> int:\n        return self.wood\n"
+_SCORES = {
+    "data": 1.0,
+    "hints": 0.0,
+    "redundant_check": 0.0,
+    "incomplete_check": 0.0,
+    "unbranded": 0.0,
+}
 
 
 class _Setup(NamedTuple):
@@ -44,7 +51,10 @@ def classifier(
             response = SystemOneResponse(
                 model="jev",
                 usage=Usage(),
-                answers={"data": NoulAnswer(type="noul", noul=1.0)},
+                answers={
+                    name: NoulAnswer(type="noul", noul=score)
+                    for name, score in _SCORES.items()
+                },
             )
             asked = AsyncMock(return_value=response)
             monkeypatch.setattr(AsyncTypeSafeClient, "system_one", asked)
@@ -54,7 +64,8 @@ def classifier(
                 {
                     "model": "gpt-6-luna",
                     "answers": [
-                        {"type": "predicate", "name": "data", "probability": 1.0}
+                        {"type": "predicate", "name": name, "probability": score}
+                        for name, score in _SCORES.items()
                     ],
                     "usage": {
                         "input_tokens": 1,
