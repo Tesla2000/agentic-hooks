@@ -10,9 +10,14 @@
     "executable": "any-hook-check-stdin"
   },
   {
-    "type": "pre_edit_dto_hook"
-  },
-  {
-    "type": "pre_edit_name_hook"
+    "type": "parallel_runner_hook",
+    "hooks": [
+      {
+        "type": "pre_edit_dto_hook"
+      },
+      {
+        "type": "pre_edit_name_hook"
+      }
+    ]
   }
 ]

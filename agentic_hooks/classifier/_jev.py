@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, PrivateAttr, ValidationError
 from typesafe_sdk import (
     AsyncTypeSafeClient,
     Noul,
@@ -23,6 +23,7 @@ class JevClassifier[Verdicts: BaseModel](Classifier[Verdicts]):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     model: str = "jev-1.13.0"
+    _client: AsyncTypeSafeClient | None = PrivateAttr(default=None)
 
     async def _ask(
         self, file: SourceFile, instruction: str
@@ -36,13 +37,18 @@ class JevClassifier[Verdicts: BaseModel](Classifier[Verdicts]):
         self, file: SourceFile, instruction: str
     ) -> SystemOneResponse | ClassificationFailure:
         try:
-            async with AsyncTypeSafeClient(model=self.model) as client:
-                return await client.system_one(
-                    state={"file": file.source},
-                    questions=self._build_questions(instruction),
-                )
+            return await self._get_client().system_one(
+                state={"file": file.source},
+                questions=self._build_questions(instruction),
+            )
         except TypeSafeError as exc:
             return ClassificationFailure(reason=str(exc))
+
+    def _get_client(self) -> AsyncTypeSafeClient:
+        """One client per classifier, so its connections are reused across requests."""
+        if self._client is None:
+            self._client = AsyncTypeSafeClient(model=self.model)
+        return self._client
 
     def _build_questions(self, instruction: str) -> dict[str, Noul]:
         return {

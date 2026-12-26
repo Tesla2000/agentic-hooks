@@ -74,6 +74,19 @@ async def test_scores_are_independent_and_need_not_sum_to_one() -> None:
     assert verdict == _Verdicts(described=0.9, bare=0.8)
 
 
+async def test_requests_share_one_client() -> None:
+    jev = _jev(return_value=_response({"described": 0.9, "bare": 0.2}))
+    classifier = _classifier()
+    with (
+        patch.object(AsyncTypeSafeClient, "__init__", return_value=None) as init,
+        patch.object(AsyncTypeSafeClient, "system_one", jev),
+    ):
+        await classifier.classify(SourceFile(label="a.py", source="one"), _INSTRUCTION)
+        await classifier.classify(SourceFile(label="b.py", source="two"), _INSTRUCTION)
+    assert jev.await_count == 2
+    assert init.call_count == 1
+
+
 async def test_a_jev_error_is_a_failure() -> None:
     jev = _jev(side_effect=TypeSafeError("service down"))
     with patch.object(AsyncTypeSafeClient, "system_one", jev):

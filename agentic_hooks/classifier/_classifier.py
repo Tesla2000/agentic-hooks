@@ -44,7 +44,8 @@ class Classifier[Verdicts: BaseModel](BaseModel, ABC):
     ) -> tuple[Verdicts, ...] | ClassificationFailure:
         """One verdict per file, in order, or the first failure.
 
-        At most ``max_concurrency`` files are asked about at once.
+        Files with the same source are asked about once. At most
+        ``max_concurrency`` sources are asked about at once.
         """
         slots = asyncio.Semaphore(self.max_concurrency)
 
@@ -52,9 +53,14 @@ class Classifier[Verdicts: BaseModel](BaseModel, ABC):
             async with slots:
                 return await self.classify(file, instruction)
 
-        results = await asyncio.gather(*(limited(file) for file in files))
+        distinct = tuple({file.source: file for file in files}.values())
+        results = await asyncio.gather(*(limited(file) for file in distinct))
+        by_source = {
+            file.source: result for file, result in zip(distinct, results, strict=True)
+        }
         verdicts: list[Verdicts] = []
-        for result in results:
+        for file in files:
+            result = by_source[file.source]
             if isinstance(result, ClassificationFailure):
                 return result
             verdicts.append(result)

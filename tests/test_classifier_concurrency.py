@@ -45,3 +45,18 @@ async def test_calls_are_limited_under_concurrent_reads() -> None:
     verdicts = await classifier.classify_all(files, "q")
     assert verdicts == tuple(_Value(text=file.source) for file in files)
     assert max(classifier.peaks) <= 3
+
+
+async def test_files_with_the_same_source_are_asked_once() -> None:
+    classifier = _CountingClassifier(
+        model_provider=_Provider(),
+        cache=_ThreadRecordingCache(model_provider=_Provider()),
+    )
+    files = (
+        SourceFile(label="a.py", source="same"),
+        SourceFile(label="b.py", source="same"),
+        SourceFile(label="c.py", source="other"),
+    )
+    verdicts = await classifier.classify_all(files, "q")
+    assert verdicts == (_Value(text="same"), _Value(text="same"), _Value(text="other"))
+    assert len(classifier.peaks) == 2
