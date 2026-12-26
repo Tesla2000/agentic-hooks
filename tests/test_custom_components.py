@@ -62,7 +62,8 @@ class _Convinced(Classifier[ClassVerdicts]):
         self, file: SourceFile, instruction: str
     ) -> ClassVerdicts | ClassificationFailure:
         _ASKED.append(file.label)
-        return ClassVerdicts(data=1.0)
+        model = self.model_provider.get_model()
+        return model.model_validate(dict.fromkeys(model.model_fields, 1.0))
 
 
 class _Greets(Hook):
@@ -184,7 +185,7 @@ def test_a_user_cache_and_classifier_can_be_chosen_by_the_hook_config(
     assert "Resources" in capsys.readouterr().err
     assert len(_ASKED) == 1
     ((namespace, _),) = _STORED
-    assert namespace == "ClassCriteria"
+    assert namespace == "FileCriteria"
 
 
 def test_the_user_cache_answers_the_next_run(

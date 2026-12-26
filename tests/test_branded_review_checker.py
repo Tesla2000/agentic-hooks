@@ -3,11 +3,12 @@ import pytest
 from agentic_hooks.classifier import ClassificationFailure, SourceFile
 from agentic_hooks.classifier._jev import JevClassifier
 from agentic_hooks.classifier.cache.sqlite import SqliteCache
-from agentic_hooks.hooks.stop_typeguard_actions._action_rule import ActionRule
-from agentic_hooks.hooks.stop_typeguard_actions._action_verdicts import (
+from agentic_hooks.hooks.dto_method_check import (
+    FILE_INSTRUCTION,
     ActionCriteria,
     ActionVerdicts,
 )
+from agentic_hooks.hooks.stop_typeguard_actions._action_rule import ActionRule
 from agentic_hooks.hooks.stop_typeguard_actions._branded_review_checker import (
     BrandedReviewChecker,
 )
@@ -56,14 +57,11 @@ async def test_files_without_actions_never_reach_the_classifier() -> None:
     assert classifier.seen == []
 
 
-async def test_the_classifier_is_asked_about_the_action_and_its_brand() -> None:
+async def test_the_classifier_is_asked_about_the_whole_file() -> None:
     classifier = FakeClassifier(_verdicts())
     await BrandedReviewChecker(classifier=classifier).check((_FILE,))
-    assert (
-        "Is there a problem with how perform relies on that check?"
-        in (classifier.instructions[0])
-    )
-    assert "class _SchedulableAccount" in classifier.seen[0].source
+    assert classifier.instructions == [FILE_INSTRUCTION]
+    assert classifier.seen == [_FILE]
 
 
 async def test_a_redundant_check_is_reported() -> None:
@@ -164,7 +162,7 @@ def test_the_default_classifier_is_jev_with_a_cache() -> None:
     classifier = BrandedReviewChecker().classifier
     assert isinstance(classifier, JevClassifier)
     assert isinstance(classifier.cache, SqliteCache)
-    assert classifier.cache.namespace == "ActionCriteria"
+    assert classifier.cache.namespace == "FileCriteria"
 
 
 def test_action_verdicts_are_three_independent_probabilities() -> None:

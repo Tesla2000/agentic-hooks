@@ -13,6 +13,7 @@ from agentic_hooks.hooks.pre_edit_detectors import PreEditDetectorsHook
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
 from agentic_hooks.hooks.pre_edit_names import PreEditNameHook
 from agentic_hooks.hooks.stop_dto_methods import DtoStopHook
+from agentic_hooks.hooks.stop_file_checks import FileChecksStopHook
 from agentic_hooks.hooks.stop_names import StopNameHook
 from agentic_hooks.hooks.stop_precommit import PrecommitGate
 from agentic_hooks.hooks.stop_pytest import PytestStopHook
@@ -30,6 +31,7 @@ _EXPECTED: dict[HookType, type[Hook]] = {
     HookType.UNIT_TEST_GATE: UnitTestGate,
     HookType.STOP_DTO_HOOK: DtoStopHook,
     HookType.STOP_BRANDED_ACTIONS_HOOK: TypeguardActionsStopHook,
+    HookType.STOP_FILE_CHECKS_HOOK: FileChecksStopHook,
     HookType.PRE_EDIT_NAME_HOOK: PreEditNameHook,
     HookType.PRE_EDIT_DETECTORS_HOOK: PreEditDetectorsHook,
     HookType.STOP_NAME_HOOK: StopNameHook,

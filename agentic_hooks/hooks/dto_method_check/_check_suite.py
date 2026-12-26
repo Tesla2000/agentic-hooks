@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import Mapping
 
 from pydantic import Field
@@ -28,7 +27,7 @@ class CheckSuite(FileChecker):
     )
 
     async def check(self, files: tuple[SourceFile, ...]) -> str:
-        reports = await asyncio.gather(
-            *(checker.check(files) for checker in self.checkers)
-        )
+        # One after another, so a later checker reads the verdicts an earlier
+        # one cached.
+        reports = [await checker.check(files) for checker in self.checkers]
         return "".join(reports)

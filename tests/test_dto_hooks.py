@@ -10,14 +10,18 @@ from agentic_hooks.classifier._jev import JevClassifier
 from agentic_hooks.classifier._luna import LunaClassifier
 from agentic_hooks.classifier.cache.mysql import MysqlCache
 from agentic_hooks.classifier.cache.sqlite import SqliteCache
-from agentic_hooks.hooks.dto_method_check import CheckSuite, FileChecker
+from agentic_hooks.hooks.dto_method_check import (
+    ActionVerdicts,
+    CheckSuite,
+    FileChecker,
+)
 from agentic_hooks.hooks.dto_method_check._dto_method_checker import DtoMethodChecker
 from agentic_hooks.hooks.dto_method_check._validator_checker import ValidatorChecker
 from agentic_hooks.hooks.factory import HookFactory
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
 from agentic_hooks.hooks.stop_dto_methods import DtoStopHook
+from agentic_hooks.hooks.stop_file_checks import FileChecksStopHook
 from agentic_hooks.hooks.stop_typeguard_actions import TypeguardActionsStopHook
-from agentic_hooks.hooks.stop_typeguard_actions._action_verdicts import ActionVerdicts
 from agentic_hooks.hooks.stop_typeguard_actions._branded_review_checker import (
     BrandedReviewChecker,
 )
@@ -159,6 +163,27 @@ class TestTypeguardActionsStopHook:
         assert await hook.run(payloads.stop()) == ClaudeExitCode.SUCCESS
 
 
+class TestFileChecksStopHook:
+    def test_it_keeps_its_own_counter_and_name(self) -> None:
+        assert FileChecksStopHook.identify() == "file-checks"
+        assert FileChecksStopHook.title() == "File check"
+
+    def test_it_runs_the_dto_validator_and_action_checks(self) -> None:
+        hook = HookFactory().create_hook(
+            {"type": "stop_file_checks_hook", **_CONFIGURED}
+        )
+        assert isinstance(hook, FileChecksStopHook)
+        assert isinstance(hook.checker, CheckSuite)
+        dto_suite, actions = hook.checker.checkers
+        assert isinstance(dto_suite, CheckSuite)
+        assert [type(checker) for checker in dto_suite.checkers] == [
+            DtoMethodChecker,
+            ValidatorChecker,
+        ]
+        assert isinstance(actions, BrandedReviewChecker)
+        _assert_configured(actions.classifier)
+
+
 _CONFIGURED = {
     "classifier": {
         "type": "luna",
@@ -207,7 +232,7 @@ class TestConfiguredFromHookArguments:
         assert isinstance(hook, TypeguardActionsStopHook)
         _assert_configured(hook.checker.classifier)
 
-    def test_the_questions_do_not_share_a_namespace(self) -> None:
+    def test_the_dto_checks_share_a_namespace(self) -> None:
         hook = HookFactory().create_hook({"type": "stop_dto_hook", **_CONFIGURED})
         assert isinstance(hook, DtoStopHook)
         assert isinstance(hook.checker, CheckSuite)
@@ -219,7 +244,7 @@ class TestConfiguredFromHookArguments:
             cache = classifier.cache
             assert isinstance(cache, MysqlCache)
             namespaces.add(cache.namespace)
-        assert len(namespaces) == 2
+        assert namespaces == {"FileCriteria"}
 
     def test_nothing_configured_keeps_jev_and_sqlite(self) -> None:
         hook = HookFactory().create_hook({"type": "stop_branded_actions_hook"})

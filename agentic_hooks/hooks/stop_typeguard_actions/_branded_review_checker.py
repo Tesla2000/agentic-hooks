@@ -1,69 +1,32 @@
-from collections.abc import Mapping
+from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, InstanceOf
+from pydantic import Field, InstanceOf
 
-from agentic_hooks.classifier import (
-    ClassificationFailure,
-    ClassifierProtocol,
-    SourceFile,
+from agentic_hooks.classifier import SourceFile
+from agentic_hooks.classifier.model_provider import (
+    ModelProviderProtocol,
 )
-from agentic_hooks.classifier.cache import Cache
-from agentic_hooks.classifier.cache.factory import CacheFactory
-from agentic_hooks.classifier.factory import ClassifierFactory
-from agentic_hooks.classifier.model_provider import ModelProvider
+from agentic_hooks.hooks.dto_method_check import (
+    ActionVerdicts,
+    ClassifierFileChecker,
+    FileCriteria,
+)
 from agentic_hooks.hooks.stop_typeguard_actions._action_finder import ActionFinder
 from agentic_hooks.hooks.stop_typeguard_actions._action_report import ActionReport
 from agentic_hooks.hooks.stop_typeguard_actions._action_rule import ActionRule
-from agentic_hooks.hooks.stop_typeguard_actions._action_verdicts import (
-    ActionCriteria,
-    ActionVerdicts,
-)
-
-_ACTION_INSTRUCTION = (
-    "The Python action class below has a can_be_performed check "
-    "that narrows its input with a TypeGuard, and a perform method "
-    "that takes the narrowed input. Is there a problem with how perform "
-    "relies on that check?"
-)
 
 
-class BrandedReviewChecker(BaseModel):
-    """Checks the branded type guard pattern of changed actions with one classifier call per action.
+class BrandedReviewChecker(ClassifierFileChecker[ActionReport, ActionVerdicts]):
+    """Checks the branded type guard pattern of changed actions with one classifier call per file.
 
     An action is reported for the first rule, in order, whose verdict reaches
     its threshold.
     """
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    title: ClassVar[str] = "branded type guard pattern check"
 
-    model_provider: InstanceOf[ModelProvider[ActionVerdicts]] = Field(
-        default_factory=ActionCriteria
-    )
-    cache_factory: InstanceOf[CacheFactory[ActionVerdicts]] = Field(
-        default_factory=CacheFactory[ActionVerdicts]
-    )
-    classifier_factory: InstanceOf[ClassifierFactory[ActionVerdicts]] = Field(
-        default_factory=ClassifierFactory[ActionVerdicts]
-    )
-    cache_config: Mapping[str, object] = {"type": "sqlite"}
-    classifier_config: Mapping[str, object] = {"type": "jev"}
-    cache: InstanceOf[Cache[ActionVerdicts]] = Field(
-        default_factory=lambda data: data["cache_factory"].create_cache(
-            {
-                **data["cache_config"],
-                "model_provider": data["model_provider"],
-                "namespace": ActionCriteria.__name__,
-            }
-        )
-    )
-    classifier: InstanceOf[ClassifierProtocol[ActionVerdicts]] = Field(
-        default_factory=lambda data: data["classifier_factory"].create_classifier(
-            {
-                **data["classifier_config"],
-                "model_provider": data["model_provider"],
-                "cache": data["cache"],
-            }
-        )
+    model_provider: InstanceOf[ModelProviderProtocol[ActionVerdicts]] = Field(
+        default_factory=FileCriteria
     )
     action_finder: ActionFinder = Field(default_factory=ActionFinder)
     incomplete_check: ActionRule = ActionRule(
@@ -86,19 +49,8 @@ class BrandedReviewChecker(BaseModel):
         )
     )
 
-    async def check(self, files: tuple[SourceFile, ...]) -> str:
-        reports = tuple(
-            report for file in files for report in self.action_finder.find_reports(file)
-        )
-        if not reports:
-            return ""
-        verdicts = await self.classifier.classify_all(
-            tuple(SourceFile(label=r.label, source=r.source) for r in reports),
-            _ACTION_INSTRUCTION,
-        )
-        if isinstance(verdicts, ClassificationFailure):
-            return self._fail(verdicts)
-        return self._message(reports, verdicts)
+    def _find_reports(self, file: SourceFile) -> tuple[ActionReport, ...]:
+        return self.action_finder.find_reports(file)
 
     def _message(
         self,
@@ -138,12 +90,4 @@ class BrandedReviewChecker(BaseModel):
         return next(
             ((rule.line,) for score, rule in rules if score >= rule.threshold),
             (),
-        )
-
-    @staticmethod
-    def _fail(failure: ClassificationFailure) -> str:
-        return (
-            "Blocked: could not get usable answers from the classifier on the "
-            f"branded type guard pattern check ({failure.reason}). This check "
-            "fails closed. Fix the classifier's configuration or ask the user.\n"
         )

@@ -1,22 +1,29 @@
+from unittest.mock import patch
+
+from typesafe_sdk import AsyncTypeSafeClient, NoulAnswer, SystemOneResponse, Usage
+
 from agentic_hooks.classifier import ClassificationFailure, SourceFile
 from agentic_hooks.classifier._jev import JevClassifier
 from agentic_hooks.classifier.cache.sqlite import SqliteCache
-from agentic_hooks.hooks.dto_method_check import CheckSuite, FileChecker
+from agentic_hooks.hooks.dto_method_check import (
+    FILE_INSTRUCTION,
+    CheckSuite,
+    FileChecker,
+    FileCriteria,
+)
 from agentic_hooks.hooks.dto_method_check._class_criteria import (
     ClassCriteria,
     ClassVerdicts,
 )
-from agentic_hooks.hooks.dto_method_check._dto_method_checker import (
-    CLASS_INSTRUCTION,
-    DtoMethodChecker,
-)
-from agentic_hooks.hooks.dto_method_check._validator_checker import (
-    VALIDATOR_INSTRUCTION,
-    ValidatorChecker,
-)
+from agentic_hooks.hooks.dto_method_check._dto_method_checker import DtoMethodChecker
+from agentic_hooks.hooks.dto_method_check._file_verdicts import FileVerdicts
+from agentic_hooks.hooks.dto_method_check._validator_checker import ValidatorChecker
 from agentic_hooks.hooks.dto_method_check._validator_criteria import (
     ValidatorCriteria,
     ValidatorVerdicts,
+)
+from agentic_hooks.hooks.stop_typeguard_actions._branded_review_checker import (
+    BrandedReviewChecker,
 )
 from tests.fakes import FakeClassifier
 
@@ -54,13 +61,11 @@ class TestDtoMethodChecker:
         assert "  m.py:1 Resources: total\n" in message
         assert "Allowed on a data class: dunders" in message
 
-    async def test_the_classifier_is_asked_about_the_class_source(self) -> None:
+    async def test_the_classifier_is_asked_about_the_whole_file(self) -> None:
         classifier = FakeClassifier(ClassVerdicts(data=0.0))
         await DtoMethodChecker(classifier=classifier).check((_DTO,))
-        assert classifier.instructions == [CLASS_INSTRUCTION]
-        assert [(f.label, "def total" in f.source) for f in classifier.seen] == [
-            ("m.py", True)
-        ]
+        assert classifier.instructions == [FILE_INSTRUCTION]
+        assert classifier.seen == [_DTO]
 
     async def test_a_class_below_the_threshold_passes(self) -> None:
         classifier = FakeClassifier(ClassVerdicts(data=0.49))
@@ -104,7 +109,7 @@ class TestDtoMethodChecker:
         classifier = DtoMethodChecker().classifier
         assert isinstance(classifier, JevClassifier)
         assert isinstance(classifier.cache, SqliteCache)
-        assert classifier.cache.namespace == "ClassCriteria"
+        assert classifier.cache.namespace == "FileCriteria"
 
 
 class TestValidatorCriteria:
@@ -123,11 +128,11 @@ class TestValidatorChecker:
             "expressible with type hints:\n  v.py:5 V.check\n"
         )
 
-    async def test_the_classifier_is_asked_about_the_class(self) -> None:
+    async def test_the_classifier_is_asked_about_the_whole_file(self) -> None:
         classifier = FakeClassifier(ValidatorVerdicts(hints=0.0))
         await ValidatorChecker(classifier=classifier).check((_VALIDATED,))
-        assert classifier.instructions == [VALIDATOR_INSTRUCTION]
-        assert "class V" in classifier.seen[0].source
+        assert classifier.instructions == [FILE_INSTRUCTION]
+        assert classifier.seen == [_VALIDATED]
 
     async def test_a_validator_below_the_threshold_passes(self) -> None:
         classifier = FakeClassifier(ValidatorVerdicts(hints=0.1))
@@ -154,7 +159,45 @@ class TestValidatorChecker:
         classifier = ValidatorChecker().classifier
         assert isinstance(classifier, JevClassifier)
         assert isinstance(classifier.cache, SqliteCache)
-        assert classifier.cache.namespace == "ValidatorCriteria"
+        assert classifier.cache.namespace == "FileCriteria"
+
+
+class TestFileCriteria:
+    def test_the_model_holds_every_verdict_about_a_file(self) -> None:
+        assert FileCriteria().get_model() is FileVerdicts
+        assert set(FileVerdicts.model_fields) == {
+            "data",
+            "hints",
+            "redundant_check",
+            "incomplete_check",
+            "unbranded",
+        }
+
+    async def test_every_check_of_a_file_shares_one_request(self) -> None:
+        file = SourceFile(
+            "a.py",
+            _DTO.source + _VALIDATED.source + "class _Wait:\n"
+            "    def can_be_performed(self, a: A) -> TypeGuard[B]:\n"
+            "        return True\n"
+            "    def perform(self, a: B) -> A:\n        return a\n",
+        )
+        response = SystemOneResponse(
+            model="jev",
+            usage=Usage(),
+            answers={
+                name: NoulAnswer(type="noul", noul=0.0)
+                for name in FileVerdicts.model_fields
+            },
+        )
+        with patch.object(
+            AsyncTypeSafeClient,
+            AsyncTypeSafeClient.system_one.__name__,
+            autospec=True,
+            return_value=response,
+        ) as asked:
+            await CheckSuite().check((file,))
+            await BrandedReviewChecker().check((file,))
+        assert asked.call_count == 1
 
 
 class _Says(FileChecker):
