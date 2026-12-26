@@ -46,7 +46,9 @@ def test_a_corrupt_cache_is_replaced(tmp_path: Path, wordnet: Path) -> None:
     assert isinstance(json.loads(cache.read_text(encoding="utf-8")), dict)
 
 
-def test_an_unreadable_dictionary_answers_nothing(tmp_path: Path, wordnet: Path) -> None:
+def test_an_unreadable_dictionary_answers_nothing(
+    tmp_path: Path, wordnet: Path
+) -> None:
     (wordnet / "index.verb").chmod(0)
     assert WordNetIndex().classify("remain", verb=True) is None
 
