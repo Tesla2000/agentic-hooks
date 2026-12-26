@@ -31,7 +31,7 @@ class _Factory:
 
 class _Runner(HooksRunner):
     @classmethod
-    def _hook_factor(cls) -> _Factory:
+    def _create_hook_factory(cls) -> _Factory:
         return _Factory()
 
 

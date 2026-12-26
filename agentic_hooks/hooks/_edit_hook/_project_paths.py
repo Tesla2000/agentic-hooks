@@ -13,7 +13,7 @@ class ProjectPaths(BaseModel):
 
     project: Path = Field(default_factory=_default_project)
 
-    def relative(self, path: Path) -> str | None:
+    def find_relative(self, path: Path) -> str | None:
         """POSIX path of ``path`` relative to the project, or None outside it."""
         try:
             return path.resolve().relative_to(self.project).as_posix()

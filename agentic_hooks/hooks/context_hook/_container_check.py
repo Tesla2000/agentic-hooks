@@ -12,5 +12,5 @@ class ContainerCheck(BaseModel):
     marker: Path = Path("/.dockerenv")
     sandbox_variable: str = "IS_SANDBOX"
 
-    def inside(self) -> bool:
+    def is_inside(self) -> bool:
         return self.marker.exists() or os.environ.get(self.sandbox_variable) == "1"

@@ -29,7 +29,7 @@ class EditPreview(BaseModel):
             return Path(tool.notebook_path)
         return Path(tool.file_path)
 
-    def resulting_source(self, current: str | None) -> str:
+    def build_resulting_source(self, current: str | None) -> str:
         """File text after the edit, given its current text (None when missing).
 
         Empty when the edit cannot apply, and for notebooks, which are not

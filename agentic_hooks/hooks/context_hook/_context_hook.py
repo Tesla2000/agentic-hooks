@@ -27,12 +27,12 @@ class ContextHook(Hook):
     path_mapper: PathMapper = Field(default_factory=PathMapper)
 
     async def _run(self, payload: HookPayload) -> Literal[ClaudeExitCode.SUCCESS]:
-        if isinstance(payload, PromptPayload) and self.container_check.inside():
+        if isinstance(payload, PromptPayload) and self.container_check.is_inside():
             self._emit(payload.prompt)
         return ClaudeExitCode.SUCCESS
 
     def _emit(self, prompt: str) -> None:
-        mappings = self.path_mapper.mappings(prompt, self.root)
+        mappings = self.path_mapper.find_mappings(prompt, self.root)
         if mappings:
             sys.stdout.write(self._output(mappings))
 

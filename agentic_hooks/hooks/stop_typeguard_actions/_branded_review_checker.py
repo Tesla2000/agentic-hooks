@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, InstanceOf
 
 from agentic_hooks.classifier import (
     ClassificationFailure,
-    Classifies,
+    ClassifierProtocol,
     SourceFile,
 )
 from agentic_hooks.classifier.cache import Cache
@@ -56,7 +56,7 @@ class BrandedReviewChecker(BaseModel):
             }
         )
     )
-    classifier: InstanceOf[Classifies[ActionVerdicts]] = Field(
+    classifier: InstanceOf[ClassifierProtocol[ActionVerdicts]] = Field(
         default_factory=lambda data: data["classifier_factory"].create_classifier(
             {
                 **data["classifier_config"],
@@ -88,7 +88,7 @@ class BrandedReviewChecker(BaseModel):
 
     async def check(self, files: tuple[SourceFile, ...]) -> str:
         reports = tuple(
-            report for file in files for report in self.action_finder.reports(file)
+            report for file in files for report in self.action_finder.find_reports(file)
         )
         if not reports:
             return ""
@@ -97,7 +97,7 @@ class BrandedReviewChecker(BaseModel):
             _ACTION_INSTRUCTION,
         )
         if isinstance(verdicts, ClassificationFailure):
-            return self._failure(verdicts)
+            return self._fail(verdicts)
         return self._message(reports, verdicts)
 
     def _message(
@@ -106,7 +106,7 @@ class BrandedReviewChecker(BaseModel):
         verdicts: tuple[ActionVerdicts, ...],
     ) -> str:
         lines = "".join(
-            self._lines(report, verdict)
+            self._format_lines(report, verdict)
             for report, verdict in zip(reports, verdicts, strict=True)
         )
         if not lines:
@@ -117,14 +117,14 @@ class BrandedReviewChecker(BaseModel):
             f"{lines}"
         )
 
-    def _lines(self, report: ActionReport, verdict: ActionVerdicts) -> str:
-        reasons = (*report.problems, *self._reasons(report, verdict))
+    def _format_lines(self, report: ActionReport, verdict: ActionVerdicts) -> str:
+        reasons = (*report.problems, *self._find_reasons(report, verdict))
         return "".join(
             f"  {report.label}:{report.line} {report.name}: {reason}\n"
             for reason in reasons
         )
 
-    def _reasons(
+    def _find_reasons(
         self, report: ActionReport, verdict: ActionVerdicts
     ) -> tuple[str, ...]:
         rules = (
@@ -141,7 +141,7 @@ class BrandedReviewChecker(BaseModel):
         )
 
     @staticmethod
-    def _failure(failure: ClassificationFailure) -> str:
+    def _fail(failure: ClassificationFailure) -> str:
         return (
             "Blocked: could not get usable answers from the classifier on the "
             f"branded type guard pattern check ({failure.reason}). This check "

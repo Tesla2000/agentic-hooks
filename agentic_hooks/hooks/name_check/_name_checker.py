@@ -2,7 +2,11 @@ from collections.abc import Mapping
 
 from pydantic import Field, InstanceOf
 
-from agentic_hooks.classifier import ClassificationFailure, Classifies, SourceFile
+from agentic_hooks.classifier import (
+    ClassificationFailure,
+    ClassifierProtocol,
+    SourceFile,
+)
 from agentic_hooks.classifier.cache import Cache
 from agentic_hooks.classifier.cache.factory import CacheFactory
 from agentic_hooks.classifier.factory import ClassifierFactory
@@ -50,7 +54,7 @@ class NameChecker(FileChecker):
             }
         )
     )
-    classifier: InstanceOf[Classifies[NameForm]] = Field(
+    classifier: InstanceOf[ClassifierProtocol[NameForm]] = Field(
         default_factory=lambda data: data["classifier_factory"].create_classifier(
             {
                 **data["classifier_config"],

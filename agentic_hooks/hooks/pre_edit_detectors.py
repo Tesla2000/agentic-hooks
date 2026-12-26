@@ -25,7 +25,7 @@ _VIOLATIONS_EXIT_CODE = 2
 class PreEditDetectorsHook(EditHook):
     executable: str = "any-hook"
     stdin_option: str = "--check-stdin-as"
-    search_directories: tuple[Path, ...] = (Path(".venv") / "bin",)
+    executable_directories: tuple[Path, ...] = (Path(".venv") / "bin",)
     timeout: float = 30
     runner: CommandRunner = Field(default_factory=CommandRunner)
     finder: ExecutableFinder = Field(default_factory=ExecutableFinder)
@@ -34,7 +34,7 @@ class PreEditDetectorsHook(EditHook):
         project = self.exclusions.project_paths.project
         found = self.finder.find(
             self.executable,
-            tuple(project / directory for directory in self.search_directories),
+            tuple(project / directory for directory in self.executable_directories),
         )
         if found is None:
             return ""

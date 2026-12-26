@@ -58,8 +58,8 @@ class HooksRunner(_CliRunner, ABC):
     def _validate_hooks(cls, v: object) -> object:
         if not _is_collection_of_mappings(v):
             return v
-        return tuple(map(cls._hook_factor().create_hook, v))
+        return tuple(map(cls._create_hook_factory().create_hook, v))
 
     @classmethod
     @abstractmethod
-    def _hook_factor(cls) -> _HookFactoryProtocol: ...
+    def _create_hook_factory(cls) -> _HookFactoryProtocol: ...

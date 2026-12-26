@@ -15,7 +15,7 @@ class ValidatorFinder(BaseModel):
     decorator_name: DecoratorName = Field(default_factory=DecoratorName)
     decorator: str = "model_validator"
 
-    def reports(self, file: SourceFile) -> tuple[ValidatorReport, ...]:
+    def find_reports(self, file: SourceFile) -> tuple[ValidatorReport, ...]:
         try:
             tree = ast.parse(file.source)
         except (SyntaxError, ValueError):
@@ -36,6 +36,6 @@ class ValidatorFinder(BaseModel):
 
     def _is_validator(self, method: ast.FunctionDef) -> bool:
         return any(
-            self.decorator_name.of(decorator) == self.decorator
+            self.decorator_name.find_name(decorator) == self.decorator
             for decorator in method.decorator_list
         )

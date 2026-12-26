@@ -6,7 +6,7 @@ from agentic_hooks.runner import HooksRunner
 
 class _DefaultHooksRunner(HooksRunner):
     @classmethod
-    def _hook_factor(cls) -> HookFactory:
+    def _create_hook_factory(cls) -> HookFactory:
         return HookFactory()
 
 

@@ -89,7 +89,9 @@ class NameFinder(BaseModel):
             return NameKind.attribute
         if not isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
             return None
-        decorators = {self.decorator_name.of(item) for item in child.decorator_list}
+        decorators = {
+            self.decorator_name.find_name(item) for item in child.decorator_list
+        }
         if decorators & self.skipped_decorators:
             return None
         if decorators & self.attribute_decorators:

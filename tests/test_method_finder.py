@@ -7,11 +7,11 @@ _VALUE_HOLDER = "class Resources:\n    wood: int\n\n    def total(self) -> int:\
 
 
 def _reports(source: str) -> tuple[object, ...]:
-    return MethodFinder().reports(SourceFile(label="m.py", source=source))
+    return MethodFinder().find_reports(SourceFile(label="m.py", source=source))
 
 
 def test_reports_the_class_its_methods_and_where_it_is() -> None:
-    (report,) = MethodFinder().reports(SourceFile("m.py", _VALUE_HOLDER))
+    (report,) = MethodFinder().find_reports(SourceFile("m.py", _VALUE_HOLDER))
     assert (report.label, report.name, report.line) == ("m.py", "Resources", 1)
     assert report.forbidden_methods == ("total",)
     assert "def total" in report.source
@@ -57,14 +57,17 @@ def test_allowed_decorators_are_not_reported(decorator: str) -> None:
     ],
 )
 def test_other_methods_are_reported(method: str) -> None:
-    reports = MethodFinder().reports(SourceFile("m.py", f"class A:\n    {method}\n"))
+    reports = MethodFinder().find_reports(
+        SourceFile("m.py", f"class A:\n    {method}\n")
+    )
     assert [report.forbidden_methods for report in reports] == [("run",)]
 
 
 def test_nested_classes_are_found() -> None:
     source = "class Outer:\n    class Inner:\n        def run(self) -> None:\n            pass\n"
     assert [
-        report.name for report in MethodFinder().reports(SourceFile("m.py", source))
+        report.name
+        for report in MethodFinder().find_reports(SourceFile("m.py", source))
     ] == ["Inner"]
 
 

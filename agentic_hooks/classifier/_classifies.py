@@ -7,7 +7,7 @@ from agentic_hooks.classifier._source_file import SourceFile
 
 
 @runtime_checkable
-class Classifies[Verdicts: BaseModel](Protocol):
+class ClassifierProtocol[Verdicts: BaseModel](Protocol):
     """What a checker needs from a classifier: a verdict model per source file.
 
     A protocol, not a base class, so a field of this type keeps the instance it

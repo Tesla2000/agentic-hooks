@@ -13,7 +13,7 @@ class PublicClassHook(EditHook):
     max_public_classes: int = 1
 
     async def _check(self, path: Path, source: str) -> str:
-        names = self._public_class_names(source)
+        names = self._find_public_class_names(source)
         if len(names) <= self.max_public_classes:
             return ""
         listed = ", ".join(names)
@@ -24,7 +24,7 @@ class PublicClassHook(EditHook):
         )
 
     @staticmethod
-    def _public_class_names(source: str) -> tuple[str, ...]:
+    def _find_public_class_names(source: str) -> tuple[str, ...]:
         try:
             tree = ast.parse(source)
         except SyntaxError:

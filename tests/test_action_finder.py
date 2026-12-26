@@ -26,30 +26,30 @@ _WRONG_GUARD = (
 
 
 def _reports(source: str) -> tuple[object, ...]:
-    return ActionFinder().reports(SourceFile("actions.py", source))
+    return ActionFinder().find_reports(SourceFile("actions.py", source))
 
 
 def _problems(source: str) -> tuple[str, ...]:
-    reports = ActionFinder().reports(SourceFile("actions.py", source))
+    reports = ActionFinder().find_reports(SourceFile("actions.py", source))
     return tuple(problem for report in reports for problem in report.problems)
 
 
 def test_a_branded_action_has_no_problems() -> None:
-    reports = ActionFinder().reports(SourceFile("actions.py", _GOOD))
+    reports = ActionFinder().find_reports(SourceFile("actions.py", _GOOD))
     assert [(r.label, r.name, r.line, r.problems) for r in reports] == [
         ("actions.py", "_Schedule", 4, ())
     ]
 
 
 def test_the_source_holds_the_action_and_its_brand() -> None:
-    (report,) = ActionFinder().reports(SourceFile("actions.py", _GOOD))
+    (report,) = ActionFinder().find_reports(SourceFile("actions.py", _GOOD))
     assert "class _SchedulableAccount" in report.source
     assert "class _Schedule" in report.source
 
 
 def test_the_source_of_an_action_with_a_foreign_brand_is_only_the_action() -> None:
     source = _GOOD.split("\n\n", 1)[1]
-    (report,) = ActionFinder().reports(SourceFile("actions.py", source))
+    (report,) = ActionFinder().find_reports(SourceFile("actions.py", source))
     assert "class _SchedulableAccount" not in report.source
 
 

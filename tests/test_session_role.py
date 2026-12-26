@@ -30,23 +30,23 @@ def test_role_comes_from_the_title_prefix(
     tmp_path: Path, title: str, role: str
 ) -> None:
     transcript = _transcript(tmp_path, _title("s1", title))
-    assert SessionRole().of("s1", transcript) == role
+    assert SessionRole().find_role("s1", transcript) == role
 
 
 def test_latest_title_of_the_session_wins(tmp_path: Path) -> None:
     transcript = _transcript(
         tmp_path, _title("s1", "test"), _title("s1", "implementation")
     )
-    assert SessionRole().of("s1", transcript) == SessionRole.IMPLEMENTATION
+    assert SessionRole().find_role("s1", transcript) == SessionRole.IMPLEMENTATION
 
 
 def test_other_sessions_titles_are_ignored(tmp_path: Path) -> None:
     transcript = _transcript(tmp_path, _title("other", "implementation"))
-    assert SessionRole().of("s1", transcript) == ""
+    assert SessionRole().find_role("s1", transcript) == ""
 
 
 def test_missing_transcript_has_no_role(tmp_path: Path) -> None:
-    assert SessionRole().of("s1", tmp_path / "missing.jsonl") == ""
+    assert SessionRole().find_role("s1", tmp_path / "missing.jsonl") == ""
 
 
 def test_malformed_lines_are_skipped(tmp_path: Path) -> None:
@@ -59,11 +59,11 @@ def test_malformed_lines_are_skipped(tmp_path: Path) -> None:
         + "\n"
         + json.dumps(_title("s1", "test"))
     )
-    assert SessionRole().of("s1", path) == SessionRole.TEST
+    assert SessionRole().find_role("s1", path) == SessionRole.TEST
 
 
 def test_untitled_entries_are_skipped(tmp_path: Path) -> None:
     transcript = _transcript(
         tmp_path, {"type": "user", "note": "custom-title"}, _title("s1", "")
     )
-    assert SessionRole().of("s1", transcript) == ""
+    assert SessionRole().find_role("s1", transcript) == ""

@@ -5,7 +5,7 @@ Claude keeps fixing and is told to ask the user with AskUserQuestion. After
 max_failures failed attempts in a row it sounds the alarm and lets the stop
 happen (exit code 0), with a system message that the issues were not fixed,
 so the session cannot loop. A gate that passed is not run again while the
-work tree is the same as when it passed (skip_unchanged). Subclasses name the
+work tree is the same as when it passed (is_unchanged_skipped). Subclasses name the
 gate and implement run().
 """
 
@@ -39,7 +39,7 @@ class StopCheckpoint(Hook):
     state_dir: Path = Field(default_factory=_default_state_dir)
     runner: CommandRunner = Field(default_factory=CommandRunner)
     fingerprint: WorkTreeFingerprint = Field(default_factory=WorkTreeFingerprint)
-    skip_unchanged: bool = True
+    is_unchanged_skipped: bool = True
     max_failures: int = 2
     tail_length: int = 80
     alarm_script: Path = Path(__file__).resolve().parents[1] / "notifier.py"
@@ -92,7 +92,7 @@ class StopCheckpoint(Hook):
         attempt = self._record_failure(session_id)
         self._save_output(session_id, output)
         if attempt >= self.max_failures:
-            return self._report_exhausted(session_id, output, attempt)
+            return self._give_up(session_id, output, attempt)
         return self._report_stuck(session_id, output, attempt)
 
     def alarm(self) -> None:
@@ -100,7 +100,7 @@ class StopCheckpoint(Hook):
             (sys.executable, str(self.alarm_script)), timeout=self.alarm_timeout
         )
 
-    def _report_exhausted(
+    def _give_up(
         self, session_id: str, output: str, attempt: int
     ) -> Literal[ClaudeExitCode.SUCCESS]:
         self.locate_counter(session_id).unlink(missing_ok=True)
@@ -124,7 +124,7 @@ class StopCheckpoint(Hook):
         return ClaudeExitCode.BLOCKING_ERROR
 
     def _is_unchanged_since_pass(self, session_id: str) -> bool:
-        if not self.skip_unchanged:
+        if not self.is_unchanged_skipped:
             return False
         current = self.fingerprint.compute(self.project)
         try:
