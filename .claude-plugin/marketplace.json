@@ -4,6 +4,7 @@
   "owner": {"name": "Tesla2000"},
   "description": "Shared Claude Code hooks: edit guard by session role, Stop-time verification (pre-commit, unit tests), notification sounds",
   "plugins": [
-    {"name": "agentic-hooks", "source": "./", "description": "Shared Claude Code hooks: edit guard by session role, Stop-time verification (pre-commit, unit tests), notification sounds"}
+    {"name": "agentic-hooks", "source": "./", "description": "Shared Claude Code hooks: edit guard by session role, Stop-time verification (pre-commit, unit tests), notification sounds"},
+    {"name": "multi-edit", "source": "./tools/multi_edit", "description": "One tool that edits many files in one call, runs the agentic-hooks checks on all of them in parallel, and writes only what passes."}
   ]
 }

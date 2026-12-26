@@ -1,0 +1,5 @@
+{
+  "name": "multi-edit",
+  "version": "0.1.0",
+  "description": "One tool that edits many files in one call, runs the agentic-hooks checks on all of them in parallel, and writes only what passes."
+}

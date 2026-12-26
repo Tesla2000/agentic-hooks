@@ -1,8 +1,9 @@
 import os
 import re
 from pathlib import Path
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError
 
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 _FILE_NAMES = {"n": "noun", "v": "verb"}
@@ -46,12 +47,45 @@ class _PartOfSpeech(BaseModel):
     substitutions: tuple[tuple[str, str], ...]
 
 
+class _Fingerprint(BaseModel):
+    """The size and modification time of the two files a part of speech was read from."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    index_size: int
+    index_mtime_ns: int
+    exceptions_size: int
+    exceptions_mtime_ns: int
+
+    @classmethod
+    def measure(cls, index: Path, exceptions: Path) -> Self:
+        index_stat = index.stat()
+        exceptions_stat = exceptions.stat()
+        return cls(
+            index_size=index_stat.st_size,
+            index_mtime_ns=index_stat.st_mtime_ns,
+            exceptions_size=exceptions_stat.st_size,
+            exceptions_mtime_ns=exceptions_stat.st_mtime_ns,
+        )
+
+
+class _CachedPart(BaseModel):
+    """A parsed part of speech, with the fingerprint of the files it came from."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    fingerprint: _Fingerprint
+    part: _PartOfSpeech
+
+
 class WordNetIndex(BaseModel):
     """Looks single-word names up in the WordNet files under ``directory``.
 
     The index and exception files are read as plain text, which is much faster
-    than loading WordNet through NLTK. A missing dictionary answers None for
-    every name, so the classifier decides instead.
+    than loading WordNet through NLTK. The parsed result is kept as JSON under
+    ``wordnet-index``, and reused while those files are unchanged; reading the
+    JSON is several times faster than parsing the text. A missing dictionary
+    answers None for every name, so the classifier decides instead.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -106,12 +140,21 @@ class WordNetIndex(BaseModel):
     def _read(self, pos: str) -> _PartOfSpeech | None:
         name = _FILE_NAMES[pos]
         wordnet = self.directory / "corpora" / "wordnet"
+        index_path = wordnet / f"index.{name}"
+        exceptions_path = wordnet / f"{name}.exc"
         try:
-            index = (wordnet / f"index.{name}").read_text(encoding="utf-8")
-            exceptions = (wordnet / f"{name}.exc").read_text(encoding="utf-8")
+            fingerprint = _Fingerprint.measure(index_path, exceptions_path)
         except OSError:
             return None
-        return _PartOfSpeech(
+        cached = self._read_cache(pos, fingerprint)
+        if cached is not None:
+            return cached
+        try:
+            index = index_path.read_text(encoding="utf-8")
+            exceptions = exceptions_path.read_text(encoding="utf-8")
+        except OSError:
+            return None
+        part = _PartOfSpeech(
             lemmas=frozenset(
                 line.split()[0]
                 for line in index.splitlines()
@@ -124,3 +167,35 @@ class WordNetIndex(BaseModel):
             },
             substitutions=_SUBSTITUTIONS[pos],
         )
+        self._write_cache(pos, _CachedPart(fingerprint=fingerprint, part=part))
+        return part
+
+    def _read_cache(self, pos: str, fingerprint: _Fingerprint) -> _PartOfSpeech | None:
+        """The cached part of speech, when it was read from files with this fingerprint.
+
+        A cache that is missing, unreadable or not valid JSON is simply not used.
+        """
+        try:
+            text = self._locate_cache(pos).read_text(encoding="utf-8")
+            cached = _CachedPart.model_validate_json(text)
+        except (OSError, ValidationError):
+            return None
+        return cached.part if cached.fingerprint == fingerprint else None
+
+    def _write_cache(self, pos: str, entry: _CachedPart) -> None:
+        """Best effort: when the cache cannot be written, the text is read again next time.
+
+        Written beside the target and renamed into place, so a parallel run never
+        reads half a file. The name carries the process id, so runs do not collide.
+        """
+        path = self._locate_cache(pos)
+        temp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temp.write_text(entry.model_dump_json(), encoding="utf-8")
+            os.replace(temp, path)
+        except OSError:
+            return
+
+    def _locate_cache(self, pos: str) -> Path:
+        return self.directory / "wordnet-index" / f"{_FILE_NAMES[pos]}.json"
