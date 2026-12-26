@@ -1,9 +1,7 @@
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
 
-import nltk
 import pytest
 from typesafe_sdk import (
     AsyncTypeSafeClient,
@@ -17,12 +15,12 @@ from agentic_hooks.classifier import SourceFile
 from agentic_hooks.classifier._jev import JevClassifier
 from agentic_hooks.classifier.cache import CacheFailure
 from agentic_hooks.claude_exit_code import ClaudeExitCode
-from agentic_hooks.hooks.name_check import NameChecker, _word_dictionary
+from agentic_hooks.hooks.name_check import NameChecker
 from agentic_hooks.hooks.name_check._name_checker import NAME_INSTRUCTION
 from agentic_hooks.hooks.name_check._name_finder import NameFinder
 from agentic_hooks.hooks.name_check._name_form import NameForm, NameFormProvider
 from agentic_hooks.hooks.name_check._name_kind import NameKind
-from agentic_hooks.hooks.name_check._word_dictionary import WordDictionary
+from agentic_hooks.hooks.name_check._wordnet_index import WordNetIndex
 from agentic_hooks.hooks.pre_edit_names import PreEditNameHook
 from agentic_hooks.hooks.stop_names import StopNameHook
 from tests.fakes import MemoryCache
@@ -66,25 +64,26 @@ def _response(**verbs: float) -> SystemOneResponse:
 
 
 @pytest.fixture(autouse=True)
-def without_dictionary(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Leaves every name to Jev, and keeps the tests from downloading WordNet."""
-    monkeypatch.setattr(nltk, "download", lambda *args, **kwargs: False)
-    monkeypatch.setattr(nltk.data, "find", Mock(side_effect=LookupError))
+def without_dictionary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Points WordNet at an empty folder, so every name is left to Jev."""
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
 
 
 @pytest.fixture
-def dictionary(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A WordNet that knows a few words."""
-    bases = {
-        "v": {"schedule": "schedule", "remaining": "remain"},
-        "n": {"schedule": "schedule", "items": "item"},
-    }
-    monkeypatch.setattr(nltk.data, "find", Mock())
-    monkeypatch.setattr(
-        _word_dictionary,
-        "wordnet",
-        SimpleNamespace(morphy=lambda word, pos: bases[pos].get(word)),
+def dictionary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A WordNet index that knows a few words."""
+    wordnet = tmp_path / ".claude" / "cache" / "nltk_data" / "corpora" / "wordnet"
+    wordnet.mkdir(parents=True)
+    (wordnet / "index.noun").write_text(
+        " license header\nchild n 1 0 00000005\nitem n 1 0 00000001\n"
+        "schedule n 1 0 00000002\n"
     )
+    (wordnet / "index.verb").write_text(
+        " license header\nremain v 1 0 00000003\nschedule v 1 0 00000004\n"
+    )
+    (wordnet / "noun.exc").write_text("children child\n")
+    (wordnet / "verb.exc").write_text("")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
 
 
 @pytest.mark.parametrize(
@@ -94,6 +93,7 @@ def dictionary(monkeypatch: pytest.MonkeyPatch) -> None:
         ("schedule", False, True),
         ("items", True, False),
         ("items", False, True),
+        ("children", False, True),
         ("remaining", True, False),
         ("qwx", True, None),
         ("get_level", True, None),
@@ -103,21 +103,11 @@ def dictionary(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_the_dictionary_answers_for_single_words(
     dictionary: None, name: str, verb: bool, expected: bool | None
 ) -> None:
-    assert WordDictionary().accepts(name, verb=verb) is expected
+    assert WordNetIndex().classify(name, verb=verb) is expected
 
 
-def test_a_missing_dictionary_is_downloaded(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    downloaded = Mock(return_value=True)
-    monkeypatch.setattr(nltk, "download", downloaded)
-    monkeypatch.setattr(
-        _word_dictionary,
-        "wordnet",
-        SimpleNamespace(morphy=lambda word, pos: word),
-    )
-    assert WordDictionary().accepts("run", verb=True)
-    assert downloaded.called
+def test_a_missing_dictionary_answers_nothing() -> None:
+    assert WordNetIndex().classify("schedule", verb=True) is None
 
 
 async def test_a_known_word_is_not_sent_to_jev(
