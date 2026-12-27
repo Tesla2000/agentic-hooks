@@ -63,9 +63,13 @@ for repo in (yaml.safe_load(config.read_text()) or {}).get("repos", []):
             index = 0
             while index < len(args):
                 if args[index] == "--modifiers" and index + 1 < len(args):
-                    configured = {
-                        m["type"]: m for m in json.loads(args[index + 1])
-                    }
+                    value = args[index + 1]
+                    if not value.lstrip().startswith(("[", "{")):
+                        path = Path(value)
+                        if not path.is_absolute():
+                            path = config.parent / path
+                        value = path.read_text()
+                    configured = {m["type"]: m for m in json.loads(value)}
                     detectors = [
                         configured.get(name, {"type": name}) for name in DETECTORS
                     ]
