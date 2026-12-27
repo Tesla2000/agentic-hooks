@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" ${AGENTIC_HOOKS_PRE_TOOL_USE_ASK_USER_QUESTION_EXTRAS:---extra typesafe --extra postgres} python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_PRE_TOOL_USE_ASK_USER_QUESTION:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/notifier.json\")}\""
+            "command": "uv run --project \"${CLAUDE_PLUGIN_ROOT}\" ${AGENTIC_HOOKS_PRE_TOOL_USE_ASK_USER_QUESTION_EXTRAS:---extra typesafe --extra postgres} python -m agentic_hooks --hooks \"${AGENTIC_HOOKS_PRE_TOOL_USE_ASK_USER_QUESTION:-$(cat \"${CLAUDE_PLUGIN_ROOT}/hooks/configs/pre_tool_use_ask_user_question.json\")}\""
           }
         ]
       },

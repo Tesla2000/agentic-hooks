@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from claude_code_payloads import HookPayload
+from claude_code_payloads.ask_user_question import AskUserQuestionPayload
 from claude_code_payloads.edit import EditPayload
 from claude_code_payloads.multi_edit import MultiEditPayload
 from claude_code_payloads.notebook_edit import NotebookEditPayload
@@ -45,14 +46,16 @@ def stop(
     session_id: str = "s1",
     transcript: str | Path = TRANSCRIPT,
     background_tasks: tuple[dict[str, object], ...] = (),
+    last_message: str | None = None,
+    stop_hook_active: bool = False,
 ) -> StopPayload:
     return StopPayload.model_validate(
         {
             **_common(session_id, transcript),
             "hook_event_name": "Stop",
             "permission_mode": "default",
-            "stop_hook_active": False,
-            "last_assistant_message": None,
+            "stop_hook_active": stop_hook_active,
+            "last_assistant_message": last_message,
             "background_tasks": background_tasks,
             "session_crons": (),
             "effort": {"level": "high"},
@@ -164,6 +167,28 @@ def notebook_edit(path: str | Path) -> NotebookEditPayload:
                 "edit_mode": None,
             },
             "s1",
+            TRANSCRIPT,
+        )
+    )
+
+
+def ask_user_question(
+    question: str, label: str, session_id: str = "s1"
+) -> AskUserQuestionPayload:
+    return AskUserQuestionPayload.model_validate(
+        _pre_tool_use(
+            "AskUserQuestion",
+            {
+                "questions": [
+                    {
+                        "question": question,
+                        "header": "Q",
+                        "options": [{"label": label, "description": None}],
+                        "multiSelect": False,
+                    }
+                ]
+            },
+            session_id,
             TRANSCRIPT,
         )
     )

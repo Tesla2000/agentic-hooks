@@ -221,6 +221,22 @@ Runs the `hooks` list at the same time. Every child runs to completion even if a
 {"type": "parallel_runner_hook", "hooks": [{"type": "notifier"}, {"type": "stop_pytest_hook"}]}
 ```
 
+### path_rewrite_stop_hook
+
+Stop. When Claude runs inside a container, it reads the last assistant message. A message with paths under `rewriter.root` (default `$CLAUDE_PROJECT_DIR`, or `/workspace`) blocks the stop once, and Claude is asked to send the answer again with each path replaced. The replacement is the host path behind the root, read from `/proc/self/mountinfo`. If that is unknown, the path becomes relative to the root. `rewriter.host_root.override` sets the host path explicitly. `rewriter.style` set to `relative` always gives relative paths. If the restated message still has container paths, the stop goes through and a system message says so.
+
+```json
+{"type": "path_rewrite_stop_hook", "rewriter": {"style": "relative"}}
+```
+
+### ask_user_question_path_hook
+
+PreToolUse on `AskUserQuestion`. Inside a container it rewrites container paths in the questions and option labels before the user sees them, with the same `rewriter` settings as `path_rewrite_stop_hook`.
+
+```json
+{"type": "ask_user_question_path_hook", "rewriter": {"host_root": {"override": "/home/me/project"}}}
+```
+
 ## Code-shape checks
 
 - `public_class_hook` (PreToolUse, edits) blocks an edit that leaves a module with more than one public class.

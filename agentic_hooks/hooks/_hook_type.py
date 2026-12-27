@@ -17,3 +17,5 @@ class HookType(StrEnum):
     PRE_EDIT_NAME_HOOK = auto()
     STOP_NAME_HOOK = auto()
     PARALLEL_RUNNER_HOOK = auto()
+    PATH_REWRITE_STOP_HOOK = auto()
+    ASK_USER_QUESTION_PATH_HOOK = auto()
