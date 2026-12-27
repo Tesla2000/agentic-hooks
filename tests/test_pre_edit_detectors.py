@@ -55,25 +55,32 @@ async def test_clean_source_passes(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "result",
+    ("result", "reason"),
     [
-        None,
-        CommandResult(returncode=1, stdout="", stderr="bad config"),
-        CommandResult(returncode=127, stdout="", stderr=""),
+        (None, "did not run or timed out"),
+        (CommandResult(returncode=1, stdout="", stderr="bad config"), "bad config"),
+        (CommandResult(returncode=127, stdout="", stderr=""), "exited with 127"),
     ],
 )
-async def test_a_failing_executable_does_not_block(
-    tmp_path: Path, result: CommandResult | None
+async def test_a_failing_executable_blocks(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    result: CommandResult | None,
+    reason: str,
 ) -> None:
     runner = _runner(result, frozenset({"any-hook"}))
     payload = payloads.write(tmp_path / "m.py", "x = 1\n")
-    assert await _hook(runner).run(payload) == ClaudeExitCode.SUCCESS
+    assert await _hook(runner).run(payload) == ClaudeExitCode.BLOCKING_ERROR
+    assert reason in capsys.readouterr().err
 
 
-async def test_a_missing_executable_skips_the_check(tmp_path: Path) -> None:
-    runner = _runner(_violations("m.py:1: x"), frozenset())
+async def test_a_missing_executable_blocks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = _runner(ok(), frozenset())
     payload = payloads.write(tmp_path / "m.py", "x = 1\n")
-    assert await _hook(runner).run(payload) == ClaudeExitCode.SUCCESS
+    assert await _hook(runner).run(payload) == ClaudeExitCode.BLOCKING_ERROR
+    assert "any-hook was not found" in capsys.readouterr().err
     assert runner.calls == []
 
 
