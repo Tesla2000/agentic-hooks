@@ -10,6 +10,10 @@ from agentic_hooks.hooks.context_hook import ContextHook
 from agentic_hooks.hooks.notifier import Notifier
 from agentic_hooks.hooks.out_of_scope_edits_preventer import OutOfScopeEditsPreventer
 from agentic_hooks.hooks.parallel_runner import ParallelRunnerHook
+from agentic_hooks.hooks.path_rewrite import (
+    AskUserQuestionPathHook,
+    PathRewriteStopHook,
+)
 from agentic_hooks.hooks.pre_edit_detectors import PreEditDetectorsHook
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
 from agentic_hooks.hooks.pre_edit_names import PreEditNameHook
@@ -66,6 +70,10 @@ class HookFactory(BaseModel):
                 return PreEditNameHook.model_validate(config)
             case HookType.STOP_NAME_HOOK:
                 return StopNameHook.model_validate(config)
+            case HookType.PATH_REWRITE_STOP_HOOK:
+                return PathRewriteStopHook.model_validate(config)
+            case HookType.ASK_USER_QUESTION_PATH_HOOK:
+                return AskUserQuestionPathHook.model_validate(config)
             case HookType.PARALLEL_RUNNER_HOOK:
                 children = config.get("hooks", ())
                 if not isinstance(children, Sequence):

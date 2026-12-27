@@ -1,0 +1,8 @@
+[
+  {
+    "type": "notifier"
+  },
+  {
+    "type": "ask_user_question_path_hook"
+  }
+]
