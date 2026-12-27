@@ -71,7 +71,7 @@ Every hook is configured by a JSON object whose `type` names the hook. The table
 | [`context_hook`](#context_hook) | UserPromptSubmit | Maps host paths in the prompt to container paths |
 | [`public_class_hook`](#public_class_hook) | PreToolUse, edits | Blocks a module with more public classes than allowed |
 | [`pre_edit_detectors_hook`](#pre_edit_detectors_hook) | PreToolUse, edits | Blocks an edit that would leave findings from the `any-hook` single-file detectors |
-| [`pre_edit_dto_hook`](#pre_edit_dto_hook) | PreToolUse, edits | Blocks a DTO with methods, or a validator that should be type hints |
+| [`pre_edit_dto_hook`](#pre_edit_dto_hook) | PreToolUse, edits | Blocks a DTO with methods, a validator that should be type hints, an abstract return type where a concrete one fits, or a concrete container parameter that an abstract type would fit |
 | [`pre_edit_name_hook`](#pre_edit_name_hook) | PreToolUse, edits | Blocks method names that are not verb-based, and class, field and property names that are not nouns |
 | [`stop_name_hook`](#stop_name_hook) | Stop | The name check on every changed Python file |
 | [`precommit_gate`](#precommit_gate) | Stop | Runs pre-commit on the changed files |
@@ -242,7 +242,7 @@ PreToolUse on `AskUserQuestion`. Inside a container it rewrites container paths 
 ## Code-shape checks
 
 - `public_class_hook` (PreToolUse, edits) blocks an edit that leaves a module with more than one public class.
-- `pre_edit_dto_hook` (PreToolUse, edits) and `stop_dto_hook` (Stop) run the DTO method check. It blocks a data class (DTO) that defines methods, and a `@model_validator` that the classifier says could be written as type hints (a `Literal` or union, an `Annotated` constraint, or a narrower subclass). A validator that needs runtime logic passes. Each file is one classifier request, so a yes applies to every candidate of that kind in the file.
+- `pre_edit_dto_hook` (PreToolUse, edits) and `stop_dto_hook` (Stop) run the DTO method check. It blocks a data class (DTO) that defines methods, and a `@model_validator` that the classifier says could be written as type hints (a `Literal` or union, an `Annotated` constraint, or a narrower subclass). A validator that needs runtime logic passes. The return check blocks a method whose annotation is an abstract type such as `Sequence[str]` while it always returns one concrete type such as a `list`, so the concrete type would be correct. The parameter check blocks a concrete container parameter such as `list[int]` that the body only reads, so an abstract type such as `Iterable[int]` would accept more callers. Overloads, abstract methods and stubs (a body of `...`, `pass`, a docstring or `raise NotImplementedError`) are never reported, and neither are `self` and `cls`. The two method checks ask about each method on its own, one request per method, cached under their verdict model's name, so one method's answer never decides for another method in the file. The other checks in this list share one request per file.
 - `stop_branded_actions_hook` (Stop) runs the branded-action review described above. It reuses the cache of the DTO check: the request for a file already carries the action verdicts.
 - Files under `tests/` are exempt from these checks.
 
@@ -282,8 +282,10 @@ The cache is built the way a check builds its own, so any check works, including
 | --- | --- | --- |
 | names | `agentic_hooks.hooks.name_check.NameFormProvider` | `NameForm` |
 | classes, validators and actions | `agentic_hooks.hooks.dto_method_check.FileCriteria` | `FileCriteria` |
+| return narrowing | `agentic_hooks.hooks.dto_method_check.ReturnNarrowingCriteria` | `ReturnNarrowingVerdicts` |
+| parameter widening | `agentic_hooks.hooks.dto_method_check.ParameterWideningCriteria` | `ParameterWideningVerdicts` |
 
-For `names`, `--source` is the bare identifier. For the other row it is the whole file, and `--verdict` holds all of `data`, `hints`, `redundant_check`, `incomplete_check` and `unbranded`.
+For `names`, `--source` is the bare identifier. For classes, validators and actions it is the whole file, and `--verdict` holds all of `data`, `hints`, `redundant_check`, `incomplete_check` and `unbranded`. For the two method checks, `--source` is one method's source, as the check sees it, and `--verdict` holds `narrowable` or `widenable`.
 
 | Option | Meaning |
 | --- | --- |

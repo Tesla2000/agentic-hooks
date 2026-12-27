@@ -5,6 +5,12 @@ from pydantic import Field
 from agentic_hooks.classifier import SourceFile
 from agentic_hooks.hooks.dto_method_check._dto_method_checker import DtoMethodChecker
 from agentic_hooks.hooks.dto_method_check._file_checker import FileChecker
+from agentic_hooks.hooks.dto_method_check._parameter_widening_checker import (
+    ParameterWideningChecker,
+)
+from agentic_hooks.hooks.dto_method_check._return_narrowing_checker import (
+    ReturnNarrowingChecker,
+)
 from agentic_hooks.hooks.dto_method_check._validator_checker import ValidatorChecker
 
 
@@ -20,6 +26,14 @@ class CheckSuite(FileChecker):
                 classifier_config=data["classifier_config"],
             ),
             ValidatorChecker(
+                cache_config=data["cache_config"],
+                classifier_config=data["classifier_config"],
+            ),
+            ReturnNarrowingChecker(
+                cache_config=data["cache_config"],
+                classifier_config=data["classifier_config"],
+            ),
+            ParameterWideningChecker(
                 cache_config=data["cache_config"],
                 classifier_config=data["classifier_config"],
             ),

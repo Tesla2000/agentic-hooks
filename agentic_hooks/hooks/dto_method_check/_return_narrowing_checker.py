@@ -1,0 +1,71 @@
+from typing import ClassVar
+
+from pydantic import Field, InstanceOf
+
+from agentic_hooks.classifier import SourceFile
+from agentic_hooks.classifier.model_provider import (
+    ModelProviderProtocol,
+    Probability,
+)
+from agentic_hooks.hooks.dto_method_check._classifier_method_checker import (
+    ClassifierMethodChecker,
+)
+from agentic_hooks.hooks.dto_method_check._return_narrowing_criteria import (
+    ReturnNarrowingCriteria,
+)
+from agentic_hooks.hooks.dto_method_check._return_narrowing_finder import (
+    ReturnNarrowingFinder,
+)
+from agentic_hooks.hooks.dto_method_check._return_narrowing_report import (
+    ReturnNarrowingReport,
+)
+from agentic_hooks.hooks.dto_method_check._return_narrowing_verdicts import (
+    ReturnNarrowingVerdicts,
+)
+
+RETURN_NARROWING_INSTRUCTION = (
+    "In the Python method below, is the criteria true of its return annotation?"
+)
+
+
+class ReturnNarrowingChecker(
+    ClassifierMethodChecker[ReturnNarrowingReport, ReturnNarrowingVerdicts]
+):
+    """Blocks methods whose probability of a narrowable return type reaches ``threshold``."""
+
+    title: ClassVar[str] = "return narrowing check"
+    instruction: ClassVar[str] = RETURN_NARROWING_INSTRUCTION
+
+    model_provider: InstanceOf[ModelProviderProtocol[ReturnNarrowingVerdicts]] = Field(
+        default_factory=ReturnNarrowingCriteria
+    )
+    return_narrowing_finder: ReturnNarrowingFinder = Field(
+        default_factory=ReturnNarrowingFinder
+    )
+    threshold: Probability = 0.5
+
+    def _find_reports(self, file: SourceFile) -> tuple[ReturnNarrowingReport, ...]:
+        return self.return_narrowing_finder.find_reports(file)
+
+    def _message(
+        self,
+        reports: tuple[ReturnNarrowingReport, ...],
+        verdicts: tuple[ReturnNarrowingVerdicts, ...],
+    ) -> str:
+        offenders = tuple(
+            report
+            for report, verdict in zip(reports, verdicts, strict=True)
+            if verdict.narrowable >= self.threshold
+        )
+        if not offenders:
+            return ""
+        lines = "".join(
+            f"  {report.label}:{report.line} {report.class_name}.{report.method}"
+            f" -> {report.annotation}\n"
+            for report in offenders
+        )
+        return (
+            "Blocked: Jev classified these methods as returning a wider type than "
+            "they return. Annotate them with the concrete type they return (for "
+            f"example list instead of Sequence):\n{lines}"
+        )
