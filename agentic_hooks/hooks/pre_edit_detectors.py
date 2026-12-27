@@ -6,9 +6,8 @@
 
 The detectors and their settings come from the ``any-hook`` entry of the
 project's ``.pre-commit-config.yaml``. The source the edit would leave behind is
-passed to the executable on stdin, so nothing is written to disk. The hook is
-skipped when the executable cannot be found, and a failure of the executable
-itself does not block the edit.
+passed to the executable on stdin, so nothing is written to disk. When the check
+cannot run (no executable, timeout, unexpected exit code), the edit is blocked.
 """
 
 from pathlib import Path
@@ -37,13 +36,22 @@ class PreEditDetectorsHook(EditHook):
             tuple(project / directory for directory in self.executable_directories),
         )
         if found is None:
-            return ""
+            return self._not_checked(path, f"{self.executable} was not found")
         result = self.runner.run(
             (str(found), self.stdin_option, str(path)),
             cwd=project,
             timeout=self.timeout,
             stdin=source.encode(),
         )
-        if result is None or result.returncode != _VIOLATIONS_EXIT_CODE:
+        if result is None:
+            return self._not_checked(path, f"{found} did not run or timed out")
+        if result.returncode == 0:
             return ""
+        if result.returncode != _VIOLATIONS_EXIT_CODE:
+            reason = f"{found} exited with {result.returncode}\n{result.output}"
+            return self._not_checked(path, reason)
         return f"Blocked: {path} would have findings:\n{result.output}"
+
+    @staticmethod
+    def _not_checked(path: Path, reason: str) -> str:
+        return f"Blocked: {path} could not be checked by any-hook: {reason}\n"

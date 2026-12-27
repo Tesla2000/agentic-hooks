@@ -7,7 +7,8 @@
   },
   {
     "type": "pre_edit_detectors_hook",
-    "executable": "any-hook-check-stdin"
+    "executable": "any-hook-check-stdin",
+    "executable_directories": [".claude/shared/hooks/tools"]
   },
   {
     "type": "parallel_runner_hook",

@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Pre-edit any-hook check for the agentic-hooks pre_edit_detectors_hook.
+#
+# Called as: any-hook-check-stdin --check-stdin-as <path>, with the source the
+# edit would leave behind on stdin. The installed any-hook has no stdin mode, so
+# the source goes to a temporary file and any-hook checks it with the args of the
+# any-hook entry in the project's .pre-commit-config.yaml.
+#
+# Exit 0: no findings.
+# Exit 2: findings, or the check could not run (the reason is printed to stderr).
+set -euo pipefail
+
+if [[ $# -ne 2 || "$1" != "--check-stdin-as" ]]; then
+  echo "any-hook-check-stdin: expected --check-stdin-as <path>" >&2
+  exit 2
+fi
+target="$2"
+project="${CLAUDE_PROJECT_DIR:-$PWD}"
+config="$project/.pre-commit-config.yaml"
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+preview="$tmp/$(basename "$target")"
+cat > "$preview"
+
+# Every per-file detector runs on the edit; the entry's options (for example the
+# patterns of comment-detector) come from the config. Modifiers that rewrite code
+# (remove-f-prefix, typing-to-builtin, ...) stay out: pre-commit applies their fixes,
+# and here they would block every edit. check-untracked and small-package-check
+# judge other files, so they stay with pre-commit too.
+# Writes the any-hook entry's args to $tmp/args.bin, NUL-terminated.
+# Exits 3 when there is no config file or no any-hook entry.
+read_args() {
+  python3 - "$config" <<'PY' > "$tmp/args.bin"
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+DETECTORS = (
+    "arbitrary-types-allowed-check",
+    "comment-detector",
+    "field-validator-check",
+    "forbidden-functions",
+    "instance-of-pydantic-model-detector",
+    "leaky-mapping-typing",
+    "local-imports",
+    "mark-any",
+    "multiple-public-classes-check",
+    "static-method-class-reference",
+    "test-if-checker",
+)
+
+config = Path(sys.argv[1])
+if not config.is_file():
+    sys.exit(3)
+for repo in (yaml.safe_load(config.read_text()) or {}).get("repos", []):
+    for hook in repo.get("hooks", []):
+        if hook.get("id") == "any-hook":
+            args = list(hook.get("args", []))
+            kept = []
+            index = 0
+            while index < len(args):
+                if args[index] == "--modifiers" and index + 1 < len(args):
+                    configured = {
+                        m["type"]: m for m in json.loads(args[index + 1])
+                    }
+                    detectors = [
+                        configured.get(name, {"type": name}) for name in DETECTORS
+                    ]
+                    kept += ["--modifiers", json.dumps(detectors)]
+                    index += 2
+                    continue
+                kept.append(args[index])
+                index += 1
+            for arg in kept:
+                sys.stdout.buffer.write(f"{arg}\0".encode())
+            sys.exit(0)
+sys.exit(3)
+PY
+}
+
+status=0
+read_args || status=$?
+if [[ "$status" -eq 3 ]]; then
+  echo "any-hook-check-stdin: no any-hook entry in $config, so $target was not checked" >&2
+  exit 2
+fi
+if [[ "$status" -ne 0 ]]; then
+  echo "any-hook-check-stdin: cannot read the any-hook entry in $config" >&2
+  exit 2
+fi
+mapfile -d '' -t args < "$tmp/args.bin"
+
+# the project's dev dependency; its venv is on PATH in the devcontainer only
+any_hook="$(command -v any-hook || echo "$project/.venv/bin/any-hook")"
+
+status=0
+output="$("$any_hook" "${args[@]}" "$preview" 2>&1)" || status=$?
+output="${output//$preview/$target}"
+case "$status" in
+  0)
+    exit 0
+    ;;
+  1)
+    printf '%s\n' "$output" >&2
+    exit 2
+    ;;
+  *)
+    echo "any-hook-check-stdin: any-hook failed on $target (exit $status)" >&2
+    printf '%s\n' "$output" >&2
+    exit 2
+    ;;
+esac

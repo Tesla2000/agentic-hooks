@@ -136,10 +136,12 @@ PreToolUse on edits, for `.py` files outside `tests/`. It blocks an edit that le
 
 ### pre_edit_detectors_hook
 
-PreToolUse on edits, for `.py` files outside `tests/`. It passes the source the edit would leave behind to the `any-hook` executable (`--check-stdin-as <path>`), which runs the single-file detectors configured in the `any-hook` entry of the project's `.pre-commit-config.yaml`. Detectors that need other files are left to pre-commit. Nothing is written to disk. The executable is looked up in `executable_directories` (default `.venv/bin` under the project) and then on `PATH`. A project without it, without the config, or with a run that fails or times out (`timeout`, default 30 s) is not blocked. A finding blocks the edit with the detector output. Because the whole resulting file is checked, an existing finding blocks any edit to that file.
+PreToolUse on edits, for `.py` files outside `tests/`. It passes the source the edit would leave behind to the `any-hook` executable (`--check-stdin-as <path>`), which runs these per-file detectors of `any-hook`: `arbitrary-types-allowed-check`, `comment-detector`, `field-validator-check`, `forbidden-functions`, `instance-of-pydantic-model-detector`, `leaky-mapping-typing`, `local-imports`, `mark-any`, `multiple-public-classes-check`, `static-method-class-reference`, `test-if-checker`. The options of each detector come from the `any-hook` entry of the project's `.pre-commit-config.yaml`. Rewriting modifiers (such as `remove-f-prefix` or `typing-to-builtin`) are left to pre-commit, which applies their fixes; an edit check would block on them. `check-untracked` and `small-package-check` judge other files, so they stay with pre-commit too. Nothing is written to disk. The executable is looked up in `executable_directories` (default `.venv/bin` under the project) and then on `PATH`. When the check cannot run (no executable, no config or no `any-hook` entry in it, a run that fails or times out after `timeout`, default 30 s), the edit is blocked with the reason. A finding blocks the edit with the detector output. Because the whole resulting file is checked, an existing finding blocks any edit to that file.
+
+`any-hook` itself has no stdin mode, so the shipped config points at the `tools/any-hook-check-stdin` wrapper. It needs `any-hook` on `PATH` or in the project's `.venv/bin`, for example as a dev dependency.
 
 ```json
-{"type": "pre_edit_detectors_hook", "executable": "any-hook", "timeout": 30}
+{"type": "pre_edit_detectors_hook", "executable": "any-hook-check-stdin", "executable_directories": [".claude/shared/hooks/tools"], "timeout": 30}
 ```
 
 ### pre_edit_dto_hook
