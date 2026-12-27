@@ -16,6 +16,12 @@ from agentic_hooks.hooks.dto_method_check import (
     FileChecker,
 )
 from agentic_hooks.hooks.dto_method_check._dto_method_checker import DtoMethodChecker
+from agentic_hooks.hooks.dto_method_check._parameter_widening_checker import (
+    ParameterWideningChecker,
+)
+from agentic_hooks.hooks.dto_method_check._return_narrowing_checker import (
+    ReturnNarrowingChecker,
+)
 from agentic_hooks.hooks.dto_method_check._validator_checker import ValidatorChecker
 from agentic_hooks.hooks.factory import HookFactory
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
@@ -179,6 +185,8 @@ class TestFileChecksStopHook:
         assert [type(checker) for checker in dto_suite.checkers] == [
             DtoMethodChecker,
             ValidatorChecker,
+            ReturnNarrowingChecker,
+            ParameterWideningChecker,
         ]
         assert isinstance(actions, BrandedReviewChecker)
         _assert_configured(actions.classifier)
@@ -212,9 +220,17 @@ class TestConfiguredFromHookArguments:
         assert [type(checker) for checker in checkers] == [
             DtoMethodChecker,
             ValidatorChecker,
+            ReturnNarrowingChecker,
+            ParameterWideningChecker,
         ]
         for checker in checkers:
-            assert isinstance(checker, DtoMethodChecker | ValidatorChecker)
+            assert isinstance(
+                checker,
+                DtoMethodChecker
+                | ValidatorChecker
+                | ReturnNarrowingChecker
+                | ParameterWideningChecker,
+            )
             _assert_configured(checker.classifier)
 
     def test_the_dto_checks_before_an_edit_use_the_configured_classifier(self) -> None:
@@ -222,7 +238,13 @@ class TestConfiguredFromHookArguments:
         assert isinstance(hook, PreEditDtoHook)
         assert isinstance(hook.checker, CheckSuite)
         for checker in hook.checker.checkers:
-            assert isinstance(checker, DtoMethodChecker | ValidatorChecker)
+            assert isinstance(
+                checker,
+                DtoMethodChecker
+                | ValidatorChecker
+                | ReturnNarrowingChecker
+                | ParameterWideningChecker,
+            )
             _assert_configured(checker.classifier)
 
     def test_the_branded_action_check_uses_the_configured_classifier(self) -> None:
@@ -232,19 +254,32 @@ class TestConfiguredFromHookArguments:
         assert isinstance(hook, TypeguardActionsStopHook)
         _assert_configured(hook.checker.classifier)
 
-    def test_the_dto_checks_share_a_namespace(self) -> None:
+    def test_file_checks_share_a_namespace_and_method_checks_have_their_own(
+        self,
+    ) -> None:
         hook = HookFactory().create_hook({"type": "stop_dto_hook", **_CONFIGURED})
         assert isinstance(hook, DtoStopHook)
         assert isinstance(hook.checker, CheckSuite)
-        namespaces = set()
+        namespaces: list[str] = []
         for checker in hook.checker.checkers:
-            assert isinstance(checker, DtoMethodChecker | ValidatorChecker)
+            assert isinstance(
+                checker,
+                DtoMethodChecker
+                | ValidatorChecker
+                | ReturnNarrowingChecker
+                | ParameterWideningChecker,
+            )
             classifier = checker.classifier
             assert isinstance(classifier, LunaClassifier)
             cache = classifier.cache
             assert isinstance(cache, MysqlCache)
-            namespaces.add(cache.namespace)
-        assert namespaces == {"FileCriteria"}
+            namespaces.append(cache.namespace)
+        assert namespaces == [
+            "FileCriteria",
+            "FileCriteria",
+            "ReturnNarrowingVerdicts",
+            "ParameterWideningVerdicts",
+        ]
 
     def test_nothing_configured_keeps_jev_and_sqlite(self) -> None:
         hook = HookFactory().create_hook({"type": "stop_branded_actions_hook"})

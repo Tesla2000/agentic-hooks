@@ -15,6 +15,12 @@ from agentic_hooks.hooks.dto_method_check._class_criteria import ClassCriteria
 from agentic_hooks.hooks.dto_method_check._class_verdicts import ClassVerdicts
 from agentic_hooks.hooks.dto_method_check._dto_method_checker import DtoMethodChecker
 from agentic_hooks.hooks.dto_method_check._file_verdicts import FileVerdicts
+from agentic_hooks.hooks.dto_method_check._parameter_widening_checker import (
+    ParameterWideningChecker,
+)
+from agentic_hooks.hooks.dto_method_check._return_narrowing_checker import (
+    ReturnNarrowingChecker,
+)
 from agentic_hooks.hooks.dto_method_check._validator_checker import ValidatorChecker
 from agentic_hooks.hooks.dto_method_check._validator_criteria import ValidatorCriteria
 from agentic_hooks.hooks.dto_method_check._validator_verdicts import ValidatorVerdicts
@@ -191,7 +197,9 @@ class TestFileCriteria:
             autospec=True,
             return_value=response,
         ) as asked:
-            await CheckSuite().check((file,))
+            await CheckSuite(checkers=(DtoMethodChecker(), ValidatorChecker())).check(
+                (file,)
+            )
             await BrandedReviewChecker().check((file,))
         assert asked.call_count == 1
 
@@ -211,9 +219,14 @@ class TestCheckSuite:
     async def test_no_checkers_report_nothing(self) -> None:
         assert await CheckSuite(checkers=()).check((_DTO,)) == ""
 
-    def test_by_default_it_runs_the_dto_and_the_validator_checks(self) -> None:
+    def test_by_default_it_runs_every_classifier_check(self) -> None:
         kinds = [type(checker) for checker in CheckSuite().checkers]
-        assert kinds == [DtoMethodChecker, ValidatorChecker]
+        assert kinds == [
+            DtoMethodChecker,
+            ValidatorChecker,
+            ReturnNarrowingChecker,
+            ParameterWideningChecker,
+        ]
 
     async def test_a_suite_of_real_checkers_reports_both_kinds(self) -> None:
         suite = CheckSuite(
