@@ -29,7 +29,11 @@ class CacheFactory[Value: BaseModel](BaseModel):
 
     def create_cache(self, config: Mapping[str, object]) -> Cache[Value]:  # ignore
         type_ = self._pick_installed_type(config)
-        arguments = self._extract_arguments(config)
+        arguments = {
+            name: value
+            for name, value in config.items()
+            if name != self.is_type_validator.type_field_name
+        }
         match type_:
             case CacheType.SQLITE:
                 from agentic_hooks.classifier.cache import sqlite  # ignore
@@ -55,12 +59,3 @@ class CacheFactory[Value: BaseModel](BaseModel):
                 f"not installed; available: {options}"
             )
         return type_
-
-    def _extract_arguments(
-        self, config: Mapping[str, object]
-    ) -> dict[str, object]:  # ignore
-        return {
-            name: value
-            for name, value in config.items()
-            if name != self.is_type_validator.type_field_name
-        }

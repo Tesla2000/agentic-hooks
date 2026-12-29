@@ -29,10 +29,15 @@ class ClassifierFactory[Verdicts: BaseModel](BaseModel):
     is_type_validator: InstanceOf[_IsTypeValidator] = IsTypeValidator()
 
     def create_classifier(
-        self, config: Mapping[str, object]
-    ) -> Classifier[Verdicts]:  # ignore
+        self,
+        config: Mapping[str, object],  # ignore
+    ) -> Classifier[Verdicts]:
         type_ = self._pick_installed_type(config)
-        arguments = self._extract_arguments(config)
+        arguments = {
+            name: value
+            for name, value in config.items()
+            if name != self.is_type_validator.type_field_name
+        }
         match type_:
             case ClassifierType.JEV:
                 from agentic_hooks.classifier import _jev  # ignore
@@ -46,8 +51,9 @@ class ClassifierFactory[Verdicts: BaseModel](BaseModel):
                 assert_never(type_)
 
     def _pick_installed_type(
-        self, config: Mapping[str, object]
-    ) -> ClassifierType:  # ignore
+        self,
+        config: Mapping[str, object],  # ignore
+    ) -> ClassifierType:
         type_ = ClassifierType(self.is_type_validator.validate_is_type(config))
         if type_ not in ClassifierType.list_installed():
             options = ", ".join(
@@ -58,12 +64,3 @@ class ClassifierFactory[Verdicts: BaseModel](BaseModel):
                 f"not installed; available: {options}"
             )
         return type_
-
-    def _extract_arguments(
-        self, config: Mapping[str, object]
-    ) -> dict[str, object]:  # ignore
-        return {
-            name: value
-            for name, value in config.items()
-            if name != self.is_type_validator.type_field_name
-        }
