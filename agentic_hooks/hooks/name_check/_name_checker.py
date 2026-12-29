@@ -7,7 +7,7 @@ from agentic_hooks.classifier import (
     ClassifierProtocol,
     SourceFile,
 )
-from agentic_hooks.classifier.cache import Cache
+from agentic_hooks.classifier.cache import CacheProtocol
 from agentic_hooks.classifier.cache.factory import CacheFactory
 from agentic_hooks.classifier.factory import ClassifierFactory
 from agentic_hooks.classifier.model_provider import ModelProvider, Probability
@@ -43,7 +43,7 @@ class NameChecker(FileChecker):
     classifier_factory: InstanceOf[ClassifierFactory[NameForm]] = Field(
         default_factory=ClassifierFactory[NameForm]
     )
-    cache: InstanceOf[Cache[NameForm]] = Field(
+    cache: InstanceOf[CacheProtocol[NameForm]] = Field(
         default_factory=lambda data: data["cache_factory"].create_cache(
             {
                 **data["cache_config"],

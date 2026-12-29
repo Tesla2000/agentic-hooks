@@ -5,8 +5,8 @@ from pydantic import BaseModel, Field, ImportString, InstanceOf, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from agentic_hooks.classifier import SourceFile
-from agentic_hooks.classifier.cache._cache import Cache
 from agentic_hooks.classifier.cache._cache_failure import CacheFailure
+from agentic_hooks.classifier.cache._cache_protocol import CacheProtocol
 from agentic_hooks.classifier.model_provider import ModelProvider
 
 
@@ -32,7 +32,7 @@ class CacheSetCli(BaseSettings, ABC):
     verdict: str = Field(description="The new answer as JSON of the verdict model.")
 
     @abstractmethod
-    def create_cache(self) -> Cache[BaseModel]:
+    def create_cache(self) -> CacheProtocol[BaseModel]:
         """Builds the cache from this command's options."""
 
     async def cli_cmd(self) -> None:

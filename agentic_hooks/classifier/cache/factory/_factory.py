@@ -3,7 +3,7 @@ from typing import ClassVar, Protocol, assert_never, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, InstanceOf
 
-from agentic_hooks.classifier.cache._cache import Cache
+from agentic_hooks.classifier.cache._cache_protocol import CacheProtocol
 from agentic_hooks.classifier.cache._cache_type import CacheType
 
 from ._is_type_validator import IsTypeValidator
@@ -30,7 +30,7 @@ class CacheFactory[Value: BaseModel](BaseModel):
     def create_cache(
         self,
         config: Mapping[str, object],  # ignore
-    ) -> Cache[Value]:
+    ) -> CacheProtocol[Value]:
         type_ = self._pick_installed_type(config)
         match type_:
             case CacheType.SQLITE:

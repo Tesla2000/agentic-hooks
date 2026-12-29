@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, InstanceOf, PositiveInt
 
 from agentic_hooks.classifier._classification_failure import ClassificationFailure
 from agentic_hooks.classifier._source_file import SourceFile
-from agentic_hooks.classifier.cache import Cache, CacheFailure
+from agentic_hooks.classifier.cache import CacheFailure, CacheProtocol
 from agentic_hooks.classifier.model_provider._model_provider import ModelProvider
 
 
@@ -21,7 +21,7 @@ class Classifier[Verdicts: BaseModel](BaseModel, ABC):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     model_provider: InstanceOf[ModelProvider[Verdicts]]
-    cache: InstanceOf[Cache[Verdicts]]
+    cache: InstanceOf[CacheProtocol[Verdicts]]
     max_concurrency: PositiveInt = 8
 
     async def classify(

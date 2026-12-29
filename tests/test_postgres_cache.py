@@ -26,6 +26,15 @@ class _Provider(ModelProvider[_Value]):
         return _Value
 
 
+class _Number(BaseModel):
+    number: int
+
+
+class _NumberProvider(ModelProvider[_Number]):
+    def get_model(self) -> type[_Number]:
+        return _Number
+
+
 @pytest.fixture
 def database(
     postgres_database: PostgresDatabase, monkeypatch: pytest.MonkeyPatch
@@ -45,6 +54,14 @@ async def test_a_value_is_read_back(database: PostgresDatabase) -> None:
     assert await read_one(cache, _FILE) == _Value(text="v")
     assert set(database.urls) == {_URL}
     assert database.closed == len(database.urls)
+
+
+async def test_a_stored_value_that_does_not_fit_the_model_is_a_miss(
+    database: PostgresDatabase,
+) -> None:
+    await _cache().put(_FILE, _Value(text="v"))
+    other = PostgresCache(model_provider=_NumberProvider(), namespace="q")
+    assert await other.get_all((_FILE,)) == (None,)
 
 
 async def test_connector_arguments_override_the_environment(

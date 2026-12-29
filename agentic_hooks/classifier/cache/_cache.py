@@ -1,12 +1,13 @@
 import asyncio
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Collection, Iterable
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, InstanceOf, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, InstanceOf
 
 from agentic_hooks.classifier._source_file import SourceFile
 from agentic_hooks.classifier.cache._cache_failure import CacheFailure
+from agentic_hooks.classifier.cache._parser import Parser
 from agentic_hooks.classifier.model_provider import ModelProvider
 
 
@@ -23,18 +24,23 @@ class Cache[Value: BaseModel](BaseModel, ABC):
     _reads_at_once: ClassVar[int] = 8
 
     model_provider: InstanceOf[ModelProvider[Value]]
+    parser: InstanceOf[Parser[Value]] = Field(
+        default_factory=lambda data: Parser(model_provider=data["model_provider"])
+    )
 
     async def get_all(
-        self, files: Sequence[SourceFile]
+        self, files: Collection[SourceFile]
     ) -> tuple[Value | None, ...] | CacheFailure:
         """What ``get`` would return for each file, or the first failure."""
         stored = await self._read_all(files)
         if isinstance(stored, CacheFailure):
             return stored
-        return tuple(None if text is None else self._parse(text) for text in stored)
+        return tuple(
+            None if text is None else self.parser.parse(text) for text in stored
+        )
 
     async def _read_all(
-        self, files: Sequence[SourceFile]
+        self, files: Iterable[SourceFile]
     ) -> tuple[str | None, ...] | CacheFailure:
         """Reads file by file. A cache that can read many at once overrides this."""
         slots = asyncio.Semaphore(self._reads_at_once)
@@ -62,9 +68,3 @@ class Cache[Value: BaseModel](BaseModel, ABC):
 
     @abstractmethod
     async def _write(self, file: SourceFile, stored: str) -> None | CacheFailure: ...
-
-    def _parse(self, stored: str) -> Value | None:
-        try:
-            return self.model_provider.get_model().model_validate_json(stored)
-        except ValidationError:
-            return None

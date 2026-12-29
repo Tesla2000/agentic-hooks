@@ -9,7 +9,7 @@ from agentic_hooks.classifier import (
     ClassifierProtocol,
     SourceFile,
 )
-from agentic_hooks.classifier.cache import Cache
+from agentic_hooks.classifier.cache import CacheProtocol
 from agentic_hooks.classifier.cache.factory import CacheFactory
 from agentic_hooks.classifier.factory import ClassifierFactory
 from agentic_hooks.classifier.model_provider import ModelProviderProtocol
@@ -38,7 +38,7 @@ class ClassifierMethodChecker[Report: MethodReport, Verdicts: BaseModel](
     )
     cache_config: Mapping[str, object] = {"type": "postgres"}
     classifier_config: Mapping[str, object] = {"type": "jev"}
-    cache: InstanceOf[Cache[Verdicts]] = Field(
+    cache: InstanceOf[CacheProtocol[Verdicts]] = Field(
         default_factory=lambda data: data["cache_factory"].create_cache(
             {
                 **data["cache_config"],

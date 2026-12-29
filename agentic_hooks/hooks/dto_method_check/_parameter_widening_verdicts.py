@@ -10,15 +10,16 @@ class ParameterWideningVerdicts(BaseModel):
 
     widenable: Probability = Field(
         description=(
-            "The method's parameter is annotated with a concrete container, "
-            "such as a list, dict, set or tuple, but the body only reads it "
-            "(iterates, indexes, takes len or checks membership), so an "
-            "abstract type would accept more callers. An annotation that is "
-            "already abstract (Sequence, Iterable, Mapping, Collection, "
-            "AbstractSet, Iterator, Callable and similar) is never a yes, "
-            "and neither is one that is already the narrowest type the body "
-            "needs: indexing needs Sequence, not Iterable. Not so when the "
-            "body mutates the argument, calls a method only the concrete "
-            "type has, or the method overrides a signature it must match."
+            "The method's parameter is annotated with a container that is "
+            "narrower than the body needs, so a wider abstract type would "
+            "accept more callers. A concrete container (list, dict, set or "
+            "tuple) that the body only reads is a yes. So is a Sequence that "
+            "the body never indexes or slices: iterating or checking "
+            "membership only needs Iterable, and taking len needs Collection. "
+            "An annotation that is already Iterable, Collection, Mapping, "
+            "AbstractSet, Iterator, Callable or similar is never a yes. Not "
+            "so when the body mutates the argument, calls a method only the "
+            "concrete type has, or the method overrides a signature it must "
+            "match."
         )
     )
