@@ -160,6 +160,16 @@ def test_flags_and_pydantic_names_are_skipped() -> None:
     assert [r.name for r in NameFinder().find_reports(_files(source)[0])] == ["A"]
 
 
+def test_pytest_test_methods_are_skipped() -> None:
+    source = "class TestA:\n    def test_reports_three_methods(self): ..."
+    assert [r.name for r in NameFinder().find_reports(_files(source)[0])] == ["TestA"]
+
+
+def test_model_names_outside_pydantic_are_not_skipped() -> None:
+    source = "class A:\n    def model_foo(self): ..."
+    assert {r.name for r in NameFinder().find_reports(_files(source)[0])} == {"A", "model_foo"}
+
+
 def test_unparsable_source_has_no_names() -> None:
     assert NameFinder().find_reports(_files("class (")[0]) == ()
 
