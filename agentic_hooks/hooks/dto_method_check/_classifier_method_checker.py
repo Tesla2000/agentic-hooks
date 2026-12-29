@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
 from collections.abc import Collection, Iterable, Mapping
-from typing import ClassVar
 
 from pydantic import BaseModel, Field, InstanceOf
 
@@ -26,8 +25,13 @@ class ClassifierMethodChecker[Report: MethodReport, Verdicts: BaseModel](
     method's answer never decides for another method in the same file.
     """
 
-    title: ClassVar[str]
-    instruction: ClassVar[str]
+    @classmethod
+    @abstractmethod
+    def _get_title(cls) -> str: ...
+
+    @classmethod
+    @abstractmethod
+    def _get_instruction(cls) -> str: ...
 
     model_provider: InstanceOf[ModelProviderProtocol[Verdicts]]
     cache_factory: InstanceOf[CacheFactory[Verdicts]] = Field(
@@ -66,7 +70,7 @@ class ClassifierMethodChecker[Report: MethodReport, Verdicts: BaseModel](
                 SourceFile(label=report.label, source=report.source)
                 for report in reports
             ),
-            self.instruction,
+            self._get_instruction(),
         )
         if isinstance(verdicts, ClassificationFailure):
             return self._fail(verdicts)
@@ -84,6 +88,6 @@ class ClassifierMethodChecker[Report: MethodReport, Verdicts: BaseModel](
     def _fail(self, failure: ClassificationFailure) -> str:
         return (
             "Blocked: could not get usable answers from the classifier on the "
-            f"{self.title} ({failure.reason}). This check fails closed. Fix "
+            f"{self._get_title()} ({failure.reason}). This check fails closed. Fix "
             "the classifier's configuration or ask the user.\n"
         )

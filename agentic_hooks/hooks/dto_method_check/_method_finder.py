@@ -40,7 +40,7 @@ class MethodFinder(BaseModel):
         except (SyntaxError, ValueError):
             return ()
         candidates = (
-            self.describe_class(node, file.label)
+            self._describe_class(node, file.label)
             for node in ast.walk(tree)
             if isinstance(node, ast.ClassDef) and not self._is_protocol(node)
         )
@@ -56,7 +56,7 @@ class MethodFinder(BaseModel):
             for base in node.bases
         )
 
-    def describe_class(
+    def _describe_class(
         self, node: ast.ClassDef, label: str
     ) -> ClassMethodReport | None:
         names = tuple(

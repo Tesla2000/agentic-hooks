@@ -1,5 +1,4 @@
 from collections.abc import Iterable
-from typing import ClassVar
 
 from pydantic import Field, InstanceOf
 
@@ -34,8 +33,13 @@ class ReturnNarrowingChecker(
 ):
     """Blocks methods whose probability of a narrowable return type reaches ``threshold``."""
 
-    title: ClassVar[str] = "return narrowing check"
-    instruction: ClassVar[str] = RETURN_NARROWING_INSTRUCTION
+    @classmethod
+    def _get_title(cls) -> str:
+        return "return narrowing check"
+
+    @classmethod
+    def _get_instruction(cls) -> str:
+        return RETURN_NARROWING_INSTRUCTION
 
     model_provider: InstanceOf[ModelProviderProtocol[ReturnNarrowingVerdicts]] = Field(
         default_factory=ReturnNarrowingCriteria

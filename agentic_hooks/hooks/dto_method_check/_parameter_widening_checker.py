@@ -1,5 +1,4 @@
 from collections.abc import Iterable
-from typing import ClassVar
 
 from pydantic import Field, InstanceOf
 
@@ -35,8 +34,13 @@ class ParameterWideningChecker(
 ):
     """Blocks methods whose probability of a widenable parameter type reaches ``threshold``."""
 
-    title: ClassVar[str] = "parameter widening check"
-    instruction: ClassVar[str] = PARAMETER_WIDENING_INSTRUCTION
+    @classmethod
+    def _get_title(cls) -> str:
+        return "parameter widening check"
+
+    @classmethod
+    def _get_instruction(cls) -> str:
+        return PARAMETER_WIDENING_INSTRUCTION
 
     model_provider: InstanceOf[ModelProviderProtocol[ParameterWideningVerdicts]] = (
         Field(default_factory=ParameterWideningCriteria)
