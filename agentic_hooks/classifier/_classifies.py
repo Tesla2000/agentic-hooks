@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from typing import Protocol, runtime_checkable
 
 from pydantic import BaseModel
@@ -20,5 +21,5 @@ class ClassifierProtocol[Verdicts: BaseModel](Protocol):
     ) -> Verdicts | ClassificationFailure: ...
 
     async def classify_all(
-        self, files: tuple[SourceFile, ...], instruction: str
+        self, files: Collection[SourceFile], instruction: str
     ) -> tuple[Verdicts, ...] | ClassificationFailure: ...

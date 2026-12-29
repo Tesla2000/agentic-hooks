@@ -1,10 +1,11 @@
+from typing import Literal
 from unittest.mock import patch
 
 import pytest
 from openai import OpenAIError, omit
 from openai.resources import AsyncDecisions
 from openai.types import Decision
-from pydantic import BaseModel, Field, SecretStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from agentic_hooks.classifier import ClassificationFailure, SourceFile
 from agentic_hooks.classifier._luna import LunaClassifier
@@ -32,6 +33,41 @@ class _Provider(ModelProvider[_Verdicts]):
         return _Verdicts
 
 
+class _Predicate(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    type: Literal["predicate"] = "predicate"
+    name: str
+    probability: float
+
+
+class _Refusal(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    type: Literal["refusal"] = "refusal"
+    name: str
+
+
+class _Probability(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    value: str
+    probability: float
+
+
+class _Choice(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    type: Literal["choice"] = "choice"
+    name: str
+    choice: str
+    confidence: float
+    probabilities: tuple[_Probability, ...]
+
+
+type _Answer = _Predicate | _Refusal | _Choice
+
+
 def _classifier(
     cache: MemoryCache | None = None,
     api_key: str | None = "secret",
@@ -45,18 +81,23 @@ def _classifier(
     )
 
 
-def _predicate(name: str, probability: float) -> dict[str, object]:
-    return {"type": "predicate", "name": name, "probability": probability}
-
-
-def _decision(answers: list[dict[str, object]]) -> Decision:
+def _decision(answers: list[_Answer]) -> Decision:
     return Decision.model_validate(
-        {"model": "gpt-6-luna", "answers": answers, "usage": _USAGE}
+        {
+            "model": "gpt-6-luna",
+            "answers": [answer.model_dump() for answer in answers],
+            "usage": _USAGE,
+        }
     )
 
 
 async def test_each_verdict_is_a_predicate_question_named_after_it() -> None:
-    decision = _decision([_predicate("described", 0.9), _predicate("bare", 0.2)])
+    decision = _decision(
+        [
+            _Predicate(name="described", probability=0.9),
+            _Predicate(name="bare", probability=0.2),
+        ]
+    )
     with patch.object(
         AsyncDecisions,
         AsyncDecisions.create.__name__,
@@ -82,7 +123,12 @@ async def test_each_verdict_is_a_predicate_question_named_after_it() -> None:
 
 
 async def test_each_probability_is_the_verdict() -> None:
-    decision = _decision([_predicate("described", 0.9), _predicate("bare", 0.2)])
+    decision = _decision(
+        [
+            _Predicate(name="described", probability=0.9),
+            _Predicate(name="bare", probability=0.2),
+        ]
+    )
     with patch.object(
         AsyncDecisions,
         AsyncDecisions.create.__name__,
@@ -94,7 +140,12 @@ async def test_each_probability_is_the_verdict() -> None:
 
 
 async def test_answers_are_matched_by_name_not_by_position() -> None:
-    decision = _decision([_predicate("bare", 0.2), _predicate("described", 0.9)])
+    decision = _decision(
+        [
+            _Predicate(name="bare", probability=0.2),
+            _Predicate(name="described", probability=0.9),
+        ]
+    )
     with patch.object(
         AsyncDecisions,
         AsyncDecisions.create.__name__,
@@ -107,7 +158,7 @@ async def test_answers_are_matched_by_name_not_by_position() -> None:
 
 async def test_a_refusal_is_a_failure_naming_the_question() -> None:
     decision = _decision(
-        [{"type": "refusal", "name": "described"}, _predicate("bare", 0.2)]
+        [_Refusal(name="described"), _Predicate(name="bare", probability=0.2)]
     )
     with patch.object(
         AsyncDecisions,
@@ -120,7 +171,7 @@ async def test_a_refusal_is_a_failure_naming_the_question() -> None:
 
 
 async def test_a_question_without_an_answer_is_a_failure() -> None:
-    decision = _decision([_predicate("described", 0.9)])
+    decision = _decision([_Predicate(name="described", probability=0.9)])
     with patch.object(
         AsyncDecisions,
         AsyncDecisions.create.__name__,
@@ -132,17 +183,16 @@ async def test_a_question_without_an_answer_is_a_failure() -> None:
 
 
 async def test_an_answer_of_another_type_is_a_failure() -> None:
-    choice = {
-        "type": "choice",
-        "name": "described",
-        "choice": "yes",
-        "confidence": 0.9,
-        "probabilities": [
-            {"value": "yes", "probability": 0.9},
-            {"value": "no", "probability": 0.1},
-        ],
-    }
-    decision = _decision([choice, _predicate("bare", 0.2)])
+    choice = _Choice(
+        name="described",
+        choice="yes",
+        confidence=0.9,
+        probabilities=(
+            _Probability(value="yes", probability=0.9),
+            _Probability(value="no", probability=0.1),
+        ),
+    )
+    decision = _decision([choice, _Predicate(name="bare", probability=0.2)])
     with patch.object(
         AsyncDecisions,
         AsyncDecisions.create.__name__,
@@ -156,7 +206,12 @@ async def test_an_answer_of_another_type_is_a_failure() -> None:
 
 
 async def test_a_probability_outside_zero_to_one_is_a_failure() -> None:
-    decision = _decision([_predicate("described", 1.5), _predicate("bare", 0.2)])
+    decision = _decision(
+        [
+            _Predicate(name="described", probability=1.5),
+            _Predicate(name="bare", probability=0.2),
+        ]
+    )
     with patch.object(
         AsyncDecisions,
         AsyncDecisions.create.__name__,
@@ -191,7 +246,12 @@ async def test_a_missing_key_is_a_failure_and_no_request_is_sent() -> None:
 
 
 async def test_the_prompt_cache_key_is_sent_when_set() -> None:
-    decision = _decision([_predicate("described", 0.9), _predicate("bare", 0.2)])
+    decision = _decision(
+        [
+            _Predicate(name="described", probability=0.9),
+            _Predicate(name="bare", probability=0.2),
+        ]
+    )
     with patch.object(
         AsyncDecisions,
         AsyncDecisions.create.__name__,
@@ -203,7 +263,12 @@ async def test_the_prompt_cache_key_is_sent_when_set() -> None:
 
 
 async def test_the_prompt_cache_key_is_omitted_when_not_set() -> None:
-    decision = _decision([_predicate("described", 0.9), _predicate("bare", 0.2)])
+    decision = _decision(
+        [
+            _Predicate(name="described", probability=0.9),
+            _Predicate(name="bare", probability=0.2),
+        ]
+    )
     with patch.object(
         AsyncDecisions,
         AsyncDecisions.create.__name__,
@@ -216,7 +281,7 @@ async def test_the_prompt_cache_key_is_omitted_when_not_set() -> None:
 
 async def test_a_failure_is_not_cached() -> None:
     cache = MemoryCache(model_provider=_Provider())
-    decision = _decision([_predicate("described", 0.9)])
+    decision = _decision([_Predicate(name="described", probability=0.9)])
     with patch.object(
         AsyncDecisions,
         AsyncDecisions.create.__name__,

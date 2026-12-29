@@ -7,10 +7,6 @@ from tests.fakes import RecordingChecker, changed_project
 
 
 class TestDtoStopHook:
-    def test_names(self) -> None:
-        assert DtoStopHook._get_identifier() == "dto-methods"
-        assert DtoStopHook._get_title() == "DTO check"
-
     async def test_checks_every_changed_readable_file(self, tmp_path: Path) -> None:
         project = changed_project(tmp_path)
         checker = RecordingChecker()

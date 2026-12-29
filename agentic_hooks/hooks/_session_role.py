@@ -17,13 +17,13 @@ class SessionRole(BaseModel):
     PREFIXES: ClassVar[tuple[str, ...]] = (IMPLEMENTATION, TEST_TDD, TEST)
 
     def find_role(self, session_id: str, transcript: Path) -> str:
-        title = self._title(session_id, transcript).lower()
+        title = self._read_title(session_id, transcript).lower()
         return next(
             (prefix for prefix in self.PREFIXES if title.startswith(prefix)),
             "",
         )
 
-    def _title(self, session_id: str, transcript: Path) -> str:
+    def _read_title(self, session_id: str, transcript: Path) -> str:
         try:
             lines = transcript.read_text(encoding="utf-8").splitlines()
         except OSError:

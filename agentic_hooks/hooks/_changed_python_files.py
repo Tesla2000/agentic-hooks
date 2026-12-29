@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -36,10 +37,10 @@ class ChangedPythonFiles(BaseModel):
             )
         )
 
-    def source(self, project: Path, path: str) -> str | None:
+    def read_source(self, project: Path, path: str) -> str | None:
         return self.reader.read(project / path)
 
-    def _git_names(self, project: Path, arguments: tuple[str, ...]) -> tuple[str, ...]:
+    def _git_names(self, project: Path, arguments: Iterable[str]) -> tuple[str, ...]:
         result = self.runner.run(("git", *arguments), cwd=project)
         if result is None or result.returncode != 0:
             return ()

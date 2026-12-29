@@ -43,13 +43,6 @@ def _hook(
     )
 
 
-def test_names() -> None:
-    assert (
-        ClassVarWithoutDefaultStopHook._get_identifier() == "class-var-without-default"
-    )
-    assert ClassVarWithoutDefaultStopHook._get_title() == "ClassVar without default"
-
-
 async def test_findings_block_with_the_output(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

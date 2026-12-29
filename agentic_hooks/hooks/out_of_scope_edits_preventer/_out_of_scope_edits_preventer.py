@@ -22,6 +22,9 @@ from agentic_hooks.hooks._edit_preview import AnyEditPayload, EditPreview
 from agentic_hooks.hooks._hook import Hook
 from agentic_hooks.hooks._session_role import SessionRole
 from agentic_hooks.hooks.out_of_scope_edits_preventer._role_rule import RoleRule
+from agentic_hooks.hooks.out_of_scope_edits_preventer._role_rule_matcher import (
+    RoleRuleMatcher,
+)
 
 _TESTS = "tests"
 _UNIT = "unit"
@@ -66,6 +69,7 @@ class OutOfScopeEditsPreventer(Hook):
     config_dir: str = ".claude"
     rules: tuple[RoleRule, ...] = DEFAULT_RULES
     session_role: SessionRole = Field(default_factory=SessionRole)
+    rule_matcher: RoleRuleMatcher = Field(default_factory=RoleRuleMatcher)
 
     async def _run(
         self, payload: HookPayload
@@ -87,7 +91,9 @@ class OutOfScopeEditsPreventer(Hook):
         exempt = parts[:1] == (self.config_dir,)
         return (
             rule.message
-            if rule is not None and not exempt and rule.is_blocking(parts)
+            if rule is not None
+            and not exempt
+            and self.rule_matcher.is_blocking(rule, parts)
             else ""
         )
 

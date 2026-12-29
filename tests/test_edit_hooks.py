@@ -3,51 +3,11 @@ from pathlib import Path
 import pytest
 
 from agentic_hooks import ClaudeExitCode
-from agentic_hooks.hooks._edit_hook import EditExclusions
-from agentic_hooks.hooks._edit_hook._project_paths import ProjectPaths
 from agentic_hooks.hooks.check_public_classes import PublicClassHook
 from tests import payloads
 
 _TWO_PUBLIC = "class One:\n    pass\n\n\nclass Two:\n    pass\n"
 _ONE_PUBLIC = "class One:\n    pass\n\n\nclass _Two:\n    pass\n"
-
-
-class TestProjectPaths:
-    def test_path_inside_the_project_is_relative(self, tmp_path: Path) -> None:
-        paths = ProjectPaths(project=tmp_path)
-        assert paths.find_relative(tmp_path / "a" / "b.py") == "a/b.py"
-
-    def test_path_outside_the_project_has_no_relative_form(
-        self, tmp_path: Path
-    ) -> None:
-        paths = ProjectPaths(project=tmp_path / "project")
-        assert paths.find_relative(tmp_path / "other.py") is None
-
-    def test_project_defaults_to_the_environment(self, tmp_path: Path) -> None:
-        assert ProjectPaths().project == tmp_path.resolve()
-
-    def test_project_falls_back_to_the_working_directory(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.delenv("CLAUDE_PROJECT_DIR")
-        assert ProjectPaths().project == Path.cwd().resolve()
-
-
-class TestEditExclusions:
-    def test_test_files_are_excluded(self, tmp_path: Path) -> None:
-        exclusions = EditExclusions(project_paths=ProjectPaths(project=tmp_path))
-        assert exclusions.is_excluded(tmp_path / "tests" / "a.py")
-        assert exclusions.is_excluded(tmp_path / "pkg" / "tests" / "a.py")
-
-    def test_other_files_are_not(self, tmp_path: Path) -> None:
-        exclusions = EditExclusions(project_paths=ProjectPaths(project=tmp_path))
-        assert not exclusions.is_excluded(tmp_path / "pkg" / "a.py")
-
-    def test_files_outside_the_project_are_never_excluded(self, tmp_path: Path) -> None:
-        exclusions = EditExclusions(
-            patterns=("*",), project_paths=ProjectPaths(project=tmp_path / "p")
-        )
-        assert not exclusions.is_excluded(tmp_path / "other.py")
 
 
 class TestPublicClassHook:

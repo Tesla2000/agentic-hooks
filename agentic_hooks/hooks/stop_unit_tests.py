@@ -33,7 +33,7 @@ class UnitTestGate(StopCheckpoint):
         return "Unit tests"
 
     @property
-    def command(self) -> tuple[str, ...]:
+    def invocation(self) -> tuple[str, ...]:
         return ("uv", "run", "pytest", str(self.tests_dir), "-q", "-x")
 
     async def _run(
@@ -60,8 +60,8 @@ class UnitTestGate(StopCheckpoint):
         if result is None:
             return self._pass_gate(session_id)
         if result.returncode != 0:
-            return self._block(session_id, result.output)
+            return self._refuse_stop(session_id, result.output)
         return self._pass_gate(session_id)
 
     def _run_tests(self) -> CommandResult | None:
-        return self.runner.run(self.command, cwd=self.project)
+        return self.runner.run(self.invocation, cwd=self.project)

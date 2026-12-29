@@ -1,5 +1,6 @@
 import hashlib
 import sqlite3
+from typing import Literal
 
 import aiosqlite
 from pydantic import BaseModel, ConfigDict, Field
@@ -7,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from agentic_hooks.classifier._source_file import SourceFile
 from agentic_hooks.classifier.cache._cache import Cache
 from agentic_hooks.classifier.cache._cache_failure import CacheFailure
+from agentic_hooks.classifier.cache._cache_type import CacheType
 from agentic_hooks.classifier.cache._source_normalizer import SourceNormalizer
 from agentic_hooks.classifier.cache.sqlite._cache_connector import CacheConnector
 
@@ -27,6 +29,7 @@ class SqliteCache[Value: BaseModel](Cache[Value]):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    kind: Literal[CacheType.SQLITE] = Field(default=CacheType.SQLITE, alias="type")
     namespace: str
     connector: CacheConnector = Field(default_factory=CacheConnector)
     normalizer: SourceNormalizer = Field(default_factory=SourceNormalizer)

@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Collection, Iterable, Mapping
 
 from pydantic import BaseModel, Field, InstanceOf
 
@@ -8,7 +8,7 @@ from agentic_hooks.classifier import (
     ClassifierProtocol,
     SourceFile,
 )
-from agentic_hooks.classifier.cache import Cache
+from agentic_hooks.classifier.cache import CacheProtocol
 from agentic_hooks.classifier.cache.factory import CacheFactory
 from agentic_hooks.classifier.factory import ClassifierFactory
 from agentic_hooks.classifier.model_provider import (
@@ -35,9 +35,9 @@ class ClassifierFileChecker[Report, Verdicts: BaseModel](FileChecker, ABC):
     classifier_factory: InstanceOf[ClassifierFactory[Verdicts]] = Field(
         default_factory=ClassifierFactory
     )
-    cache_config: Mapping[str, object] = {"type": "sqlite"}
+    cache_config: Mapping[str, object] = {"type": "postgres"}
     classifier_config: Mapping[str, object] = {"type": "jev"}
-    cache: InstanceOf[Cache[Verdicts]] = Field(
+    cache: InstanceOf[CacheProtocol[Verdicts]] = Field(
         default_factory=lambda data: data["cache_factory"].create_cache(
             {
                 **data["cache_config"],
@@ -56,7 +56,7 @@ class ClassifierFileChecker[Report, Verdicts: BaseModel](FileChecker, ABC):
         )
     )
 
-    async def check(self, files: tuple[SourceFile, ...]) -> str:
+    async def check(self, files: Collection[SourceFile]) -> str:
         found = tuple(
             (file, report) for file in files for report in self._find_reports(file)
         )
@@ -67,7 +67,7 @@ class ClassifierFileChecker[Report, Verdicts: BaseModel](FileChecker, ABC):
         )
         if isinstance(verdicts, ClassificationFailure):
             return self._fail(verdicts)
-        return self._message(tuple(report for _, report in found), verdicts)
+        return self._build_message(tuple(report for _, report in found), verdicts)
 
     @classmethod
     @abstractmethod
@@ -77,8 +77,8 @@ class ClassifierFileChecker[Report, Verdicts: BaseModel](FileChecker, ABC):
     def _find_reports(self, file: SourceFile) -> tuple[Report, ...]: ...
 
     @abstractmethod
-    def _message(
-        self, reports: tuple[Report, ...], verdicts: tuple[Verdicts, ...]
+    def _build_message(
+        self, reports: Iterable[Report], verdicts: Iterable[Verdicts]
     ) -> str:
         """What to block, given one verdict per report. Empty when nothing."""
 

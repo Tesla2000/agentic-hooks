@@ -1,3 +1,5 @@
+from collections.abc import Collection
+
 from pydantic import PrivateAttr
 
 from agentic_hooks.classifier import SourceFile
@@ -14,6 +16,6 @@ class RecordingChecker(FileChecker):
     def checked_files(self) -> list[tuple[str, str]]:
         return self._checked_files
 
-    async def check(self, files: tuple[SourceFile, ...]) -> str:
+    async def check(self, files: Collection[SourceFile]) -> str:
         self._checked_files.extend((file.label, file.source) for file in files)
         return self.message

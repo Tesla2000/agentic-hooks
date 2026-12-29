@@ -3,20 +3,20 @@
 import re
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 _OCTAL_ESCAPE = re.compile(r"\\([0-7]{3})")
 
 
 class HostRoot(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="forbid", validate_by_name=True)
 
     mountinfo: Path = Path("/proc/self/mountinfo")
-    override: Path | None = None
+    override_path: Path | None = Field(default=None, alias="override")
 
     def resolve(self, container_root: Path) -> Path | None:
-        if self.override is not None:
-            return self.override
+        if self.override_path is not None:
+            return self.override_path
         try:
             lines = self.mountinfo.read_text(encoding="utf-8").splitlines()
         except (OSError, UnicodeDecodeError):

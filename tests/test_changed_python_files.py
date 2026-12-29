@@ -59,5 +59,5 @@ def test_git_that_cannot_run_means_no_names(tmp_path: Path) -> None:
 def test_source_reads_a_file_under_the_project(tmp_path: Path) -> None:
     (tmp_path / "a.py").write_text("x = 1\n")
     files = ChangedPythonFiles()
-    assert files.source(tmp_path, "a.py") == "x = 1\n"
-    assert files.source(tmp_path, "missing.py") is None
+    assert files.read_source(tmp_path, "a.py") == "x = 1\n"
+    assert files.read_source(tmp_path, "missing.py") is None

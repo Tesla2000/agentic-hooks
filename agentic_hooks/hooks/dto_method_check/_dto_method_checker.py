@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+
 from pydantic import Field, InstanceOf
 
 from agentic_hooks.classifier import SourceFile
@@ -30,10 +32,10 @@ class DtoMethodChecker(ClassifierFileChecker[ClassMethodReport, ClassVerdicts]):
     def _find_reports(self, file: SourceFile) -> tuple[ClassMethodReport, ...]:
         return self.method_finder.find_reports(file)
 
-    def _message(
+    def _build_message(
         self,
-        reports: tuple[ClassMethodReport, ...],
-        verdicts: tuple[ClassVerdicts, ...],
+        reports: Iterable[ClassMethodReport],
+        verdicts: Iterable[ClassVerdicts],
     ) -> str:
         offenders = tuple(
             report

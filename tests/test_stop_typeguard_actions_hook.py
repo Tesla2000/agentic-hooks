@@ -11,10 +11,6 @@ from tests.fakes import FakeClassifier, git
 
 
 class TestTypeguardActionsStopHook:
-    def test_names(self) -> None:
-        assert TypeguardActionsStopHook._get_identifier() == "branded-actions"
-        assert TypeguardActionsStopHook._get_title() == "Branded action check"
-
     async def test_a_reported_action_blocks_the_stop(self, tmp_path: Path) -> None:
         git(tmp_path, "init", "-q")
         (tmp_path / "state").mkdir()

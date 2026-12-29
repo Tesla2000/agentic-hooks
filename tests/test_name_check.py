@@ -177,9 +177,12 @@ def test_unparsable_source_has_no_names() -> None:
     assert NameFinder().find_reports(_files("class (")[0]) == ()
 
 
-async def test_a_noun_method_and_a_verb_class_are_reported(jev: AsyncMock) -> None:
+async def test_a_noun_method_and_a_verb_class_are_reported(
+    jev: AsyncMock, tmp_path: Path
+) -> None:
     source = "class total:\n    def cost(self): ...\n    def get_level(self): ..."
-    message = await NameChecker().check(_files(source))
+    cache = {"type": "sqlite", "connector": {"path": str(tmp_path / "c.sqlite3")}}
+    message = await NameChecker(cache_config=cache).check(_files(source))
     assert "total: class names must be noun-based" in message
     assert "total.cost: method names must be verb-based" in message
     assert "get_level:" not in message
@@ -194,9 +197,12 @@ async def test_answers_are_cached(jev: AsyncMock) -> None:
     assert jev.await_count == 1
 
 
-async def test_a_repeated_name_is_asked_about_once(jev: AsyncMock) -> None:
+async def test_a_repeated_name_is_asked_about_once(
+    jev: AsyncMock, tmp_path: Path
+) -> None:
     source = "class A:\n    level: int\nclass B:\n    level: int"
-    assert await NameChecker().check(_files(source)) == ""
+    cache = {"type": "sqlite", "connector": {"path": str(tmp_path / "c.sqlite3")}}
+    assert await NameChecker(cache_config=cache).check(_files(source)) == ""
     assert jev.await_count == 3
 
 
@@ -256,19 +262,17 @@ def repository(isolated_environment: Path) -> Path:
     ],
 )
 async def test_the_hooks_follow_the_check(
-    repository: Path, jev: AsyncMock, source: str, expected: ClaudeExitCode
+    repository: Path,
+    tmp_path: Path,
+    jev: AsyncMock,
+    source: str,
+    expected: ClaudeExitCode,
 ) -> None:
+    cache = {"type": "sqlite", "connector": {"path": str(tmp_path / "c.sqlite3")}}
     (repository / "a.py").write_text(source)
-    assert await StopNameHook().run(stop()) == expected
+    assert await StopNameHook(cache=cache).run(stop()) == expected
     payload = write(repository / "b.py", source)
-    assert await PreEditNameHook().run(payload) == expected
-
-
-def test_the_stop_gate_names_itself() -> None:
-    assert (StopNameHook._get_identifier(), StopNameHook._get_title()) == (
-        "names",
-        "Name check",
-    )
+    assert await PreEditNameHook(cache=cache).run(payload) == expected
 
 
 async def test_a_client_that_cannot_start_blocks(

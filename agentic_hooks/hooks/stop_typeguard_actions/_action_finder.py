@@ -1,5 +1,6 @@
 import ast
 from collections import Counter
+from collections.abc import Sequence
 
 from pydantic import BaseModel, ConfigDict
 
@@ -16,7 +17,7 @@ class ActionFinder(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    check: str = "can_be_performed"
+    guard_method: str = "can_be_performed"
     action_method: str = "perform"
     brand_member: str = "__"
     unreachable: str = "Never"
@@ -34,7 +35,6 @@ class ActionFinder(BaseModel):
         classes = tuple(
             node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
         )
-        by_name = {node.name: node for node in classes}
         actions = tuple(node for node in classes if self._is_action(node))
         uses = Counter(self._find_guarded(action) for action in actions)
         return tuple(
@@ -42,15 +42,17 @@ class ActionFinder(BaseModel):
                 label=file.label,
                 name=action.name,
                 line=action.lineno,
-                source=self._source(action, by_name),
-                problems=self._find_problems(action, tree, by_name, uses),
-                unbranded_ruled_out=self._is_unbranded_ruled_out(action, tree, by_name),
+                source=self._render_source(action, classes),
+                problems=self._find_problems(
+                    action, tree, classes, uses[self._find_guarded(action)]
+                ),
+                unbranded_ruled_out=self._is_unbranded_ruled_out(action, tree, classes),
             )
             for action in actions
         )
 
     def _is_action(self, node: ast.ClassDef) -> bool:
-        check = self._find_method(node, self.check)
+        check = self._find_method(node, self.guard_method)
         return (
             check is not None
             and self._find_method(node, self.action_method) is not None
@@ -62,11 +64,11 @@ class ActionFinder(BaseModel):
         self,
         action: ast.ClassDef,
         tree: ast.Module,
-        by_name: dict[str, ast.ClassDef],
+        classes: Sequence[ast.ClassDef],
     ) -> bool:
         """Whether the code alone shows a private brand, or no check to brand."""
         guarded = self._find_guarded(action)
-        brand = by_name.get(guarded)
+        brand = self._find_class(classes, guarded)
         private_brand = guarded.startswith("_") and (
             self._is_new_type(tree, guarded)
             or (brand is not None and self._declares_member(brand))
@@ -74,7 +76,7 @@ class ActionFinder(BaseModel):
         return private_brand or self._is_always_true(action)
 
     def _is_always_true(self, action: ast.ClassDef) -> bool:
-        check = self._find_method(action, self.check)
+        check = self._find_method(action, self.guard_method)
         statements = [] if check is None else check.body
         body = [
             statement for statement in statements if not isinstance(statement, ast.Expr)
@@ -89,20 +91,20 @@ class ActionFinder(BaseModel):
         self,
         action: ast.ClassDef,
         tree: ast.Module,
-        by_name: dict[str, ast.ClassDef],
-        uses: Counter[str],
+        classes: Sequence[ast.ClassDef],
+        shared_by: int,
     ) -> tuple[str, ...]:
         guarded = self._find_guarded(action)
         found = (
             self._find_guard_problem(action),
             self._perform_problem(action, guarded),
-            self._find_brand_problem(guarded, by_name, tree),
-            self._find_shared_problem(guarded, uses),
+            self._find_brand_problem(guarded, classes, tree),
+            self._find_shared_problem(guarded, shared_by),
         )
         return tuple(problem for problem in found if problem)
 
     def _find_guard_problem(self, action: ast.ClassDef) -> str:
-        check = self._find_method(action, self.check)
+        check = self._find_method(action, self.guard_method)
         guard = None if check is None else self._guard(check)
         if guard is None:
             return "can_be_performed must return TypeGuard[<brand>]"
@@ -126,12 +128,12 @@ class ActionFinder(BaseModel):
     def _find_brand_problem(
         self,
         guarded: str,
-        by_name: dict[str, ast.ClassDef],
+        classes: Sequence[ast.ClassDef],
         tree: ast.Module,
     ) -> str:
         if not guarded.isidentifier():
             return ""
-        brand = by_name.get(guarded)
+        brand = self._find_class(classes, guarded)
         if self._is_new_type(tree, guarded):
             return self._find_new_type_problem(guarded, tree)
         if brand is None:
@@ -154,22 +156,29 @@ class ActionFinder(BaseModel):
         return ""
 
     @staticmethod
-    def _find_shared_problem(guarded: str, uses: Counter[str]) -> str:
-        if guarded and uses[guarded] > 1:
-            return f"brand `{guarded}` is shared by {uses[guarded]} actions"
+    def _find_shared_problem(guarded: str, shared_by: int) -> str:
+        if guarded and shared_by > 1:
+            return f"brand `{guarded}` is shared by {shared_by} actions"
         return ""
 
-    def _source(self, action: ast.ClassDef, by_name: dict[str, ast.ClassDef]) -> str:
-        brand = by_name.get(self._find_guarded(action))
+    def _render_source(
+        self, action: ast.ClassDef, classes: Sequence[ast.ClassDef]
+    ) -> str:
+        brand = self._find_class(classes, self._find_guarded(action))
         parts = (action, brand) if brand is not None else (action,)
         return "\n\n".join(ast.unparse(part) for part in parts)
+
+    @staticmethod
+    def _find_class(classes: Sequence[ast.ClassDef], name: str) -> ast.ClassDef | None:
+        """The last class with this name, as a dict built from the classes would keep."""
+        return next((node for node in reversed(classes) if node.name == name), None)
 
     def _declares_member(self, brand: ast.ClassDef) -> bool:
         return any(
             isinstance(child, ast.AnnAssign)
             and isinstance(child.target, ast.Name)
             and child.target.id == self.brand_member
-            and self._name(child.annotation) == self.unreachable
+            and self._read_name(child.annotation) == self.unreachable
             for child in brand.body
         )
 
@@ -177,7 +186,7 @@ class ActionFinder(BaseModel):
         return any(
             isinstance(node, ast.Assign)
             and isinstance(node.value, ast.Call)
-            and self._name(node.value.func) == self.new_type
+            and self._read_name(node.value.func) == self.new_type
             and any(
                 isinstance(target, ast.Name) and target.id == name
                 for target in node.targets
@@ -188,9 +197,9 @@ class ActionFinder(BaseModel):
     def _is_forged(self, tree: ast.Module, name: str) -> bool:
         calls = tuple(node for node in ast.walk(tree) if isinstance(node, ast.Call))
         return any(
-            self._name(call.func) == name
+            self._read_name(call.func) == name
             or (
-                self._name(call.func) == self.cast
+                self._read_name(call.func) == self.cast
                 and bool(call.args)
                 and ast.unparse(call.args[0]) == name
             )
@@ -198,7 +207,7 @@ class ActionFinder(BaseModel):
         )
 
     def _find_guarded(self, action: ast.ClassDef) -> str:
-        check = self._find_method(action, self.check)
+        check = self._find_method(action, self.guard_method)
         guard = None if check is None else self._guard(check)
         return "" if guard is None else ast.unparse(guard.slice)
 
@@ -214,7 +223,7 @@ class ActionFinder(BaseModel):
         return None
 
     def _read_guard_name(self, guard: ast.Subscript) -> str:
-        return self._name(guard.value)
+        return self._read_name(guard.value)
 
     def _read_first_parameter(
         self, method: ast.FunctionDef | ast.AsyncFunctionDef
@@ -240,7 +249,7 @@ class ActionFinder(BaseModel):
 
     def _is_abstract(self, method: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
         return any(
-            self._name(decorator) == self.abstract
+            self._read_name(decorator) == self.abstract
             for decorator in method.decorator_list
         )
 
@@ -252,13 +261,13 @@ class ActionFinder(BaseModel):
             if isinstance(parameter, ast.TypeVar | ast.ParamSpec | ast.TypeVarTuple)
         )
 
-    def _name(self, node: ast.expr) -> str:
+    def _read_name(self, node: ast.expr) -> str:
         match node:
             case ast.Name(id=name):
                 return name
             case ast.Attribute(attr=attr):
                 return attr
             case ast.Call(func=func):
-                return self._name(func)
+                return self._read_name(func)
             case _:
                 return ""

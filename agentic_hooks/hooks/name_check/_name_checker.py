@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 
 from pydantic import Field, InstanceOf
 
@@ -7,7 +7,7 @@ from agentic_hooks.classifier import (
     ClassifierProtocol,
     SourceFile,
 )
-from agentic_hooks.classifier.cache import Cache
+from agentic_hooks.classifier.cache import CacheProtocol
 from agentic_hooks.classifier.cache.factory import CacheFactory
 from agentic_hooks.classifier.factory import ClassifierFactory
 from agentic_hooks.classifier.model_provider import ModelProvider, Probability
@@ -32,7 +32,7 @@ class NameChecker(FileChecker):
     ``threshold``, so a word that reads both ways passes either way.
     """
 
-    cache_config: Mapping[str, object] = {"type": "sqlite"}
+    cache_config: Mapping[str, object] = {"type": "postgres"}
     classifier_config: Mapping[str, object] = {"type": "jev"}
     model_provider: InstanceOf[ModelProvider[NameForm]] = Field(
         default_factory=NameFormProvider
@@ -43,7 +43,7 @@ class NameChecker(FileChecker):
     classifier_factory: InstanceOf[ClassifierFactory[NameForm]] = Field(
         default_factory=ClassifierFactory[NameForm]
     )
-    cache: InstanceOf[Cache[NameForm]] = Field(
+    cache: InstanceOf[CacheProtocol[NameForm]] = Field(
         default_factory=lambda data: data["cache_factory"].create_cache(
             {
                 **data["cache_config"],
@@ -65,7 +65,7 @@ class NameChecker(FileChecker):
     name_finder: NameFinder = Field(default_factory=NameFinder)
     dictionary: WordNetIndex = Field(default_factory=WordNetIndex)
 
-    async def check(self, files: tuple[SourceFile, ...]) -> str:
+    async def check(self, files: Collection[SourceFile]) -> str:
         reports = tuple(
             report for file in files for report in self.name_finder.find_reports(file)
         )

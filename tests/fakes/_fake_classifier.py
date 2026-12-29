@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 
 from pydantic import BaseModel
 
@@ -30,7 +30,7 @@ class FakeClassifier:
         return self._answer(file) if callable(self._answer) else self._answer
 
     async def classify_all(
-        self, files: tuple[SourceFile, ...], instruction: str
+        self, files: Collection[SourceFile], instruction: str
     ) -> tuple[BaseModel, ...] | ClassificationFailure:
         results = [await self.classify(file, instruction) for file in files]
         for result in results:

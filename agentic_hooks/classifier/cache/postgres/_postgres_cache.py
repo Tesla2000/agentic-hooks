@@ -1,23 +1,23 @@
 import hashlib
 import os
+from collections.abc import Collection, Iterable
 from pathlib import Path
+from typing import Literal
 
 import psycopg
-from pydantic import BaseModel, ConfigDict, Field, InstanceOf, field_validator
+from pydantic import BaseModel, ConfigDict, Field, InstanceOf
 
 from agentic_hooks.classifier._source_file import SourceFile
-from agentic_hooks.classifier.cache._cache import Cache
 from agentic_hooks.classifier.cache._cache_failure import CacheFailure
+from agentic_hooks.classifier.cache._cache_type import CacheType
+from agentic_hooks.classifier.cache._parser import Parser
 from agentic_hooks.classifier.cache._source_normalizer import SourceNormalizer
 from agentic_hooks.classifier.cache.postgres._postgres_connector import (
     PostgresConnector,
 )
 from agentic_hooks.classifier.cache.sqlite import CacheConnector, SqliteCache
+from agentic_hooks.classifier.model_provider import ModelProvider
 
-_SELECT = (
-    "SELECT verdict FROM verdict_events WHERE check_name = %s AND code_hash = %s "
-    "ORDER BY id DESC LIMIT 1"
-)
 _SELECT_ALL = (
     "SELECT DISTINCT ON (code_hash) code_hash, verdict FROM verdict_events "
     "WHERE check_name = %s AND code_hash = ANY(%s::bpchar[]) "
@@ -30,7 +30,7 @@ _INSERT = (
 )
 
 
-class PostgresCache[Value: BaseModel](Cache[Value]):
+class PostgresCache[Value: BaseModel](BaseModel):
     """Appends every stored value to a PostgreSQL event log and reads the latest.
 
     A row holds the normalized code, the file it came from (``label``), the
@@ -46,9 +46,14 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    kind: Literal[CacheType.POSTGRES] = Field(default=CacheType.POSTGRES, alias="type")
     namespace: str
     connector: PostgresConnector = Field(default_factory=PostgresConnector)
     normalizer: SourceNormalizer = Field(default_factory=SourceNormalizer)
+    model_provider: InstanceOf[ModelProvider[Value]]
+    parser: InstanceOf[Parser[Value]] = Field(
+        default_factory=lambda data: Parser(model_provider=data["model_provider"])
+    )
     project: str = Field(
         default_factory=lambda: os.environ.get("CLAUDE_PROJECT_DIR", str(Path.cwd()))
     )
@@ -63,14 +68,8 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
         )
     )
 
-    @field_validator("connector", mode="before")
-    @classmethod
-    def _from_arguments(cls, value: object) -> object:
-        """Arguments become a connector that also reads the ``POSTGRES_`` variables."""
-        return PostgresConnector(**value) if isinstance(value, dict) else value
-
     async def get_all(
-        self, files: tuple[SourceFile, ...]
+        self, files: Collection[SourceFile]
     ) -> tuple[Value | None, ...] | CacheFailure:
         """Connects only for the files the local copy lacks."""
         copied = await self.local_copy.get_all(files)
@@ -81,9 +80,12 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
         )
         if not missing:
             return copied
-        shared = await super().get_all(missing)
-        if isinstance(shared, CacheFailure):
-            return shared
+        texts = await self._read_all(missing)
+        if isinstance(texts, CacheFailure):
+            return texts
+        shared = tuple(
+            None if text is None else self.parser.parse(text) for text in texts
+        )
         for file, value in zip(missing, shared, strict=True):
             if value is None:
                 continue
@@ -95,37 +97,19 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
 
     async def put(self, file: SourceFile, value: Value) -> None | CacheFailure:
         """The shared database first, so the copy never holds what it does not."""
-        failure = await super().put(file, value)
+        failure = await self._write(file, value.model_dump_json())
         if failure is not None:
             return failure
         return await self.local_copy.put(file, value)
 
-    async def _read(self, file: SourceFile) -> str | None | CacheFailure:
-        connection = await self.connector.connect()
-        if isinstance(connection, psycopg.Error | OSError):
-            return self._report_failure(connection)
-        async with connection:
-            try:
-                async with connection.cursor() as cursor:
-                    await cursor.execute(
-                        _SELECT, (self.namespace, self._derive_key(file))
-                    )
-                    row = await cursor.fetchone()
-            except psycopg.Error as exc:
-                return self._report_failure(exc)
-        return None if row is None else str(row[0])
-
     async def _read_all(
-        self, files: tuple[SourceFile, ...]
+        self, files: Iterable[SourceFile]
     ) -> tuple[str | None, ...] | CacheFailure:
         """One connection and one query for however many files."""
-        if len(files) == 1:
-            stored = await self._read(files[0])
-            return stored if isinstance(stored, CacheFailure) else (stored,)
+        keys = [self._derive_key(file) for file in files]
         connection = await self.connector.connect()
         if isinstance(connection, psycopg.Error | OSError):
             return self._report_failure(connection)
-        keys = [self._derive_key(file) for file in files]
         async with connection:
             try:
                 async with connection.cursor() as cursor:

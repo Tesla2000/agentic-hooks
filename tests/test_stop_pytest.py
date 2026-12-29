@@ -10,11 +10,6 @@ def _hook(tmp_path: Path, runner: ScriptedRunner) -> PytestStopHook:
     return PytestStopHook(project=tmp_path, state_dir=tmp_path, runner=runner)
 
 
-def test_names() -> None:
-    assert PytestStopHook._get_identifier() == "pytest"
-    assert PytestStopHook._get_title() == "pytest"
-
-
 async def test_passing_suite_passes_the_gate(tmp_path: Path) -> None:
     runner = ScriptedRunner(responder=lambda command: ok("1 passed"))
     assert await _hook(tmp_path, runner).run(payloads.stop()) == ClaudeExitCode.SUCCESS

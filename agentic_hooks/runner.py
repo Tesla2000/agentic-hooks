@@ -1,16 +1,36 @@
 import sys
 from abc import ABC, abstractmethod
-from collections.abc import Collection, Mapping
-from typing import Protocol, TypeGuard
+from collections.abc import Mapping
+from typing import Protocol
 
 from claude_code_payloads import Payload
-from pydantic import TypeAdapter, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from agentic_hooks.claude_exit_code import ClaudeExitCode
 from agentic_hooks.hooks import Hook
 
 _PAYLOAD_ADAPTER: TypeAdapter[Payload] = TypeAdapter(Payload)
+
+
+class _HookConfig(BaseModel):
+    """One hook as the user configures it: any mapping, which the hook factory reads.
+
+    The runner only requires a mapping. The factory owns the keys it needs.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+
+_HOOK_CONFIGS_ADAPTER: TypeAdapter[tuple[_HookConfig, ...]] = TypeAdapter(
+    tuple[_HookConfig, ...]
+)
 
 
 class _CliRunner(BaseSettings):
@@ -46,19 +66,13 @@ class _HookFactoryProtocol(Protocol):
     def create_hook(self, config: Mapping[str, object]) -> Hook: ...  # ignore
 
 
-def _is_collection_of_mappings(
-    v: object,
-) -> TypeGuard[Collection[Mapping[str, object]]]:  # ignore
-    return isinstance(v, Collection) and all(isinstance(m, Mapping) for m in v)
-
-
 class HooksRunner(_CliRunner, ABC):
     @field_validator("hooks", mode="before")
     @classmethod
-    def _validate_hooks(cls, v: object) -> object:
-        if not _is_collection_of_mappings(v):
-            return v
-        return tuple(map(cls._create_hook_factory().create_hook, v))
+    def _validate_hooks(cls, v: object) -> tuple[Hook, ...]:
+        configs = _HOOK_CONFIGS_ADAPTER.validate_python(v)
+        factory = cls._create_hook_factory()
+        return tuple(factory.create_hook(config.model_dump()) for config in configs)
 
     @classmethod
     @abstractmethod

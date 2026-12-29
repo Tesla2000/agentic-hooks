@@ -31,11 +31,6 @@ def _git_lists(
     return ScriptedRunner(responder=respond)
 
 
-def test_names() -> None:
-    assert PrecommitGate._get_identifier() == "precommit"
-    assert PrecommitGate._get_title() == "pre-commit"
-
-
 async def test_runs_pre_commit_on_changed_and_untracked_files(tmp_path: Path) -> None:
     _project(tmp_path, "b.py", "a.py")
     runner = _git_lists(changed="b.py\na.py\n", untracked="a.py\ngone.py\n")

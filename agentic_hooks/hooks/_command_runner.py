@@ -1,5 +1,6 @@
 import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import]  # nosec B404
+from collections.abc import Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -14,7 +15,7 @@ class CommandRunner(BaseModel):
 
     def run(
         self,
-        command: tuple[str, ...],
+        command: Sequence[str],
         cwd: Path | None = None,
         timeout: float | None = None,
         stdin: bytes | None = None,

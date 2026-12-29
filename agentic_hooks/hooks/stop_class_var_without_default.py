@@ -46,4 +46,4 @@ class ClassVarWithoutDefaultStopHook(StopCheckpoint):
         )
         if result is None or result.returncode == 0:
             return self._pass_gate(session_id)
-        return self._block(session_id, result.output)
+        return self._refuse_stop(session_id, result.output)

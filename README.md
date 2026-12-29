@@ -58,7 +58,7 @@ The plugin installs the `typesafe` and `postgres` extras. A classifier or cache 
 | `mysql` | `aiomysql` | cache `mysql` |
 | `postgres` | `psycopg` | cache `postgres` (set `"type": "postgres"`) |
 
-`sqlite` (cache, default without `POSTGRES_URL`) uses the standard library and needs no extra.
+`sqlite` (cache) uses the standard library and needs no extra. The cache default is `postgres`, which needs `POSTGRES_URL` and the `postgres` extra.
 
 ## Hooks
 
@@ -71,7 +71,7 @@ Every hook is configured by a JSON object whose `type` names the hook. The table
 | [`context_hook`](#context_hook) | UserPromptSubmit | Maps host paths in the prompt to container paths |
 | [`public_class_hook`](#public_class_hook) | PreToolUse, edits | Blocks a module with more public classes than allowed |
 | [`pre_edit_detectors_hook`](#pre_edit_detectors_hook) | PreToolUse, edits | Blocks an edit that would leave findings from the `any-hook` single-file detectors |
-| [`pre_edit_dto_hook`](#pre_edit_dto_hook) | PreToolUse, edits | Blocks a DTO with methods, or a validator that should be type hints |
+| [`pre_edit_dto_hook`](#pre_edit_dto_hook) | PreToolUse, edits | Blocks a DTO with methods, a validator that should be type hints, an abstract return type where a concrete one fits, or a concrete container parameter that an abstract type would fit |
 | [`pre_edit_name_hook`](#pre_edit_name_hook) | PreToolUse, edits | Blocks method names that are not verb-based, and class, field and property names that are not nouns |
 | [`stop_name_hook`](#stop_name_hook) | Stop | The name check on every changed Python file |
 | [`precommit_gate`](#precommit_gate) | Stop | Runs pre-commit on the changed files |
@@ -91,7 +91,7 @@ Classifiers and caches. The DTO, name and branded-action hooks ask a classifier 
 
 - `classifier`: `{"type": "jev"}` (default, TypeSafe `system_one`, reads `TYPESAFE_API_KEY`). This is separate from the `cache` below, which stores the verdicts.
 - `classifier`: `{"type": "luna", "model": "gpt-6-luna", "api_key": ..., "base_url": ..., "prompt_cache_key": ...}`, OpenAI's Decisions API. Each verdict is one predicate question and its answer is that verdict's probability from 0 to 1, read by name. A refusal, a missing answer or an answer that is not a predicate fails the check closed. `api_key` falls back to `OPENAI_API_KEY` and `base_url` to `OPENAI_BASE_URL`, so both can come from the environment. `prompt_cache_key` is sent only when set.
-- `cache`: `{"type": "postgres", "connector": {...}}` (the connector reads `POSTGRES_URL` and `POSTGRES_CONNECT_TIMEOUT`, and every value it reads or writes is also kept in `$CLAUDE_PROJECT_DIR/.claude/cache/postgres_copy.sqlite3`. A value found in that copy is used without connecting, so a change made from another machine is not seen until the file is deleted. An unreachable database blocks a check that needs a value the copy does not hold), `{"type": "sqlite"}` (the default, `$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`; set `connector.path` to change it), or `{"type": "mysql", "connector": {...}}`. The MySQL connector reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` and `MYSQL_CONNECT_TIMEOUT` when the config does not set them, and the database must exist.
+- `cache`: `{"type": "postgres", "connector": {...}}`, the default (the connector reads `POSTGRES_URL` and `POSTGRES_CONNECT_TIMEOUT`, and every value it reads or writes is also kept in `$CLAUDE_PROJECT_DIR/.claude/cache/postgres_copy.sqlite3`. A value found in that copy is used without connecting, so a change made from another machine is not seen until the file is deleted. An unreachable database blocks a check that needs a value the copy does not hold), `{"type": "sqlite"}` (`$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`; set `connector.path` to change it), or `{"type": "mysql", "connector": {...}}`. The MySQL connector reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` and `MYSQL_CONNECT_TIMEOUT` when the config does not set them, and the database must exist.
 
 A cache entry is found by the normalized source (formatting and comments removed) and the name of the check, such as `FileCriteria`. The prompt, the classifier and its model are not part of it, so changing any of them returns the old answers until the stored ones are removed or you use another database.
 
@@ -150,7 +150,7 @@ PreToolUse on edits, for `.py` files outside `tests/`. It passes the source the 
 PreToolUse on edits. It checks the edited file with the DTO method check (see [Code-shape checks](#code-shape-checks)) and blocks the edit when there is a finding. It takes `classifier` and `cache` keys.
 
 ```json
-{"type": "pre_edit_dto_hook", "classifier": {"type": "jev"}, "cache": {"type": "sqlite"}}
+{"type": "pre_edit_dto_hook", "classifier": {"type": "jev"}, "cache": {"type": "postgres"}}
 ```
 
 ### pre_edit_name_hook
@@ -198,7 +198,7 @@ Stop gate for implementation sessions only. It runs `uv run pytest tests/unit -q
 Stop gate. It runs the DTO check on every changed Python file, with one classifier request per file that has something to check. A file with a finding blocks the stop. A missing API key, an API error or an invalid answer blocks as well, so the check fails closed. It takes `classifier` and `cache` keys.
 
 ```json
-{"type": "stop_dto_hook", "classifier": {"type": "jev"}, "cache": {"type": "sqlite"}}
+{"type": "stop_dto_hook", "classifier": {"type": "jev"}, "cache": {"type": "postgres"}}
 ```
 
 ### stop_branded_actions_hook
@@ -214,7 +214,7 @@ Stop gate. It reviews the action classes (classes that define `can_be_performed`
 Stop gate. It runs what `stop_dto_hook` and `stop_branded_actions_hook` run, one check after another, so each file is one classifier request. Its findings share one retry count. The shipped `stop.json` uses it instead of the two separate gates, which stay available on their own. It takes `classifier` and `cache` keys.
 
 ```json
-{"type": "stop_file_checks_hook", "classifier": {"type": "jev"}, "cache": {"type": "sqlite"}}
+{"type": "stop_file_checks_hook", "classifier": {"type": "jev"}, "cache": {"type": "postgres"}}
 ```
 
 ### stop_class_var_without_default_hook
@@ -251,7 +251,7 @@ PreToolUse on `AskUserQuestion`. Inside a container it rewrites container paths 
 ## Code-shape checks
 
 - `public_class_hook` (PreToolUse, edits) blocks an edit that leaves a module with more than one public class.
-- `pre_edit_dto_hook` (PreToolUse, edits) and `stop_dto_hook` (Stop) run the DTO method check. It blocks a data class (DTO) that defines methods, and a `@model_validator` that the classifier says could be written as type hints (a `Literal` or union, an `Annotated` constraint, or a narrower subclass). A validator that needs runtime logic passes. Each file is one classifier request, so a yes applies to every candidate of that kind in the file.
+- `pre_edit_dto_hook` (PreToolUse, edits) and `stop_dto_hook` (Stop) run the DTO method check. It blocks a data class (DTO) that defines methods, and a `@model_validator` that the classifier says could be written as type hints (a `Literal` or union, an `Annotated` constraint, or a narrower subclass). A validator that needs runtime logic passes. The return check blocks a method whose annotation is an abstract type such as `Sequence[str]` while it always returns one concrete type such as a `list`, so the concrete type would be correct. The parameter check blocks a concrete container parameter such as `list[int]` that the body only reads, so an abstract type such as `Iterable[int]` would accept more callers. Overloads, abstract methods and stubs (a body of `...`, `pass`, a docstring or `raise NotImplementedError`) are never reported, and neither are `self` and `cls`. The two method checks ask about each method on its own, one request per method, cached under their verdict model's name, so one method's answer never decides for another method in the file. The other checks in this list share one request per file.
 - `stop_branded_actions_hook` (Stop) runs the branded-action review described above. It reuses the cache of the DTO check: the request for a file already carries the action verdicts.
 - Files under `tests/` are exempt from these checks.
 
@@ -291,8 +291,10 @@ The cache is built the way a check builds its own, so any check works, including
 | --- | --- | --- |
 | names | `agentic_hooks.hooks.name_check.NameFormProvider` | `NameForm` |
 | classes, validators and actions | `agentic_hooks.hooks.dto_method_check.FileCriteria` | `FileCriteria` |
+| return narrowing | `agentic_hooks.hooks.dto_method_check.ReturnNarrowingCriteria` | `ReturnNarrowingVerdicts` |
+| parameter widening | `agentic_hooks.hooks.dto_method_check.ParameterWideningCriteria` | `ParameterWideningVerdicts` |
 
-For `names`, `--source` is the bare identifier. For the other row it is the whole file, and `--verdict` holds all of `data`, `hints`, `redundant_check`, `incomplete_check` and `unbranded`.
+For `names`, `--source` is the bare identifier. For classes, validators and actions it is the whole file, and `--verdict` holds all of `data`, `hints`, `redundant_check`, `incomplete_check` and `unbranded`. For the two method checks, `--source` is one method's source, as the check sees it, and `--verdict` holds `narrowable` or `widenable`.
 
 | Option | Meaning |
 | --- | --- |

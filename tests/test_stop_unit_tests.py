@@ -22,10 +22,15 @@ def _with_unit_tests(tmp_path: Path) -> None:
     (tmp_path / "tests" / "unit").mkdir(parents=True)
 
 
-def test_names_and_command() -> None:
-    assert UnitTestGate._get_identifier() == "unit-tests"
-    assert UnitTestGate._get_title() == "Unit tests"
-    assert UnitTestGate().command == ("uv", "run", "pytest", "tests/unit", "-q", "-x")
+def test_the_unit_test_invocation() -> None:
+    assert UnitTestGate().invocation == (
+        "uv",
+        "run",
+        "pytest",
+        "tests/unit",
+        "-q",
+        "-x",
+    )
 
 
 async def test_implementation_sessions_run_the_unit_tests(tmp_path: Path) -> None:

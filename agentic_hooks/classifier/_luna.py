@@ -2,10 +2,11 @@ from typing import Literal
 
 from openai import AsyncOpenAI, OpenAIError, omit
 from openai.types import Decision
-from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from agentic_hooks.classifier._classification_failure import ClassificationFailure
 from agentic_hooks.classifier._classifier import Classifier
+from agentic_hooks.classifier._classifier_type import ClassifierType
 from agentic_hooks.classifier._source_file import SourceFile
 
 
@@ -32,6 +33,9 @@ class LunaClassifier[Verdicts: BaseModel](Classifier[Verdicts]):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    kind: Literal[ClassifierType.LUNA] = Field(
+        default=ClassifierType.LUNA, alias="type"
+    )
     model: Literal["gpt-6-luna"] = "gpt-6-luna"
     api_key: SecretStr | None = None
     base_url: str | None = None

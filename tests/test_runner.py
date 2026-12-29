@@ -25,7 +25,7 @@ class _Records(Hook):
 
 
 class _Factory:
-    def create_hook(self, config: Mapping[str, object]) -> Hook:
+    def create_hook(self, config: Mapping[str, object]) -> Hook:  # ignore
         return _Records(code=ClaudeExitCode(config["code"]), name=str(config["name"]))
 
 

@@ -14,13 +14,16 @@ collects nothing.
 from typing import Literal
 
 from claude_code_payloads import HookPayload
+from pydantic import Field
 
 from agentic_hooks.claude_exit_code import ClaudeExitCode
 from agentic_hooks.hooks.stop_gate import StopCheckpoint
 
 
 class PytestStopHook(StopCheckpoint):
-    command: tuple[str, ...] = ("uv", "run", "pytest", "-q")
+    invocation: tuple[str, ...] = Field(
+        default=("uv", "run", "pytest", "-q"), alias="command"
+    )
     required_program: str = "uv"
     success_code: int = 0
     no_tests_code: int = 5
@@ -39,13 +42,13 @@ class PytestStopHook(StopCheckpoint):
         request = payload
         output = self._collect_failure()
         if output:
-            return self._block(request.session_id, output)
+            return self._refuse_stop(request.session_id, output)
         return self._pass_gate(request.session_id)
 
     def _collect_failure(self) -> str:
         if not self.runner.is_available(self.required_program):
             return ""
-        result = self.runner.run(self.command, cwd=self.project)
+        result = self.runner.run(self.invocation, cwd=self.project)
         if result is None or result.returncode in (
             self.success_code,
             self.no_tests_code,

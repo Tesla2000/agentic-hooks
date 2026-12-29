@@ -3,7 +3,7 @@ from typing import ClassVar, Protocol, assert_never, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, InstanceOf
 
-from agentic_hooks.classifier.cache._cache import Cache
+from agentic_hooks.classifier.cache._cache_protocol import CacheProtocol
 from agentic_hooks.classifier.cache._cache_type import CacheType
 
 from ._is_type_validator import IsTypeValidator
@@ -27,7 +27,10 @@ class CacheFactory[Value: BaseModel](BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
     is_type_validator: InstanceOf[_IsTypeValidator] = IsTypeValidator()
 
-    def create_cache(self, config: Mapping[str, object]) -> Cache[Value]:  # ignore
+    def create_cache(
+        self,
+        config: Mapping[str, object],  # ignore
+    ) -> CacheProtocol[Value]:
         type_ = self._pick_installed_type(config)
         arguments = {
             name: value
@@ -50,7 +53,10 @@ class CacheFactory[Value: BaseModel](BaseModel):
             case _:
                 assert_never(type_)
 
-    def _pick_installed_type(self, config: Mapping[str, object]) -> CacheType:  # ignore
+    def _pick_installed_type(
+        self,
+        config: Mapping[str, object],  # ignore
+    ) -> CacheType:
         type_ = CacheType(self.is_type_validator.validate_is_type(config))
         if type_ not in CacheType.list_installed():
             options = ", ".join(option.value for option in CacheType.list_installed())

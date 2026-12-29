@@ -1,4 +1,5 @@
 import ast
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -8,7 +9,11 @@ from agentic_hooks.hooks.dto_method_check._decorator_name import DecoratorName
 
 
 class MethodFinder(BaseModel):
-    """Finds each class that defines methods other than dunders and accessors."""
+    """Finds each class that defines methods other than dunders and accessors.
+
+    Test modules are skipped: their test classes group test methods and are not
+    data classes.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -28,12 +33,14 @@ class MethodFinder(BaseModel):
     )
 
     def find_reports(self, file: SourceFile) -> tuple[ClassMethodReport, ...]:
+        if Path(file.label).name.startswith("test_"):
+            return ()
         try:
             tree = ast.parse(file.source)
         except (SyntaxError, ValueError):
             return ()
         candidates = (
-            self._report(node, file.label)
+            self._describe_class(node, file.label)
             for node in ast.walk(tree)
             if isinstance(node, ast.ClassDef) and not self._is_protocol(node)
         )
@@ -49,7 +56,9 @@ class MethodFinder(BaseModel):
             for base in node.bases
         )
 
-    def _report(self, node: ast.ClassDef, label: str) -> ClassMethodReport | None:
+    def _describe_class(
+        self, node: ast.ClassDef, label: str
+    ) -> ClassMethodReport | None:
         names = tuple(
             child.name
             for child in node.body

@@ -36,7 +36,7 @@ class PreEditDetectorsHook(EditHook):
             tuple(project / directory for directory in self.executable_directories),
         )
         if found is None:
-            return self._not_checked(path, f"{self.executable} was not found")
+            return self._render_not_checked(path, f"{self.executable} was not found")
         result = self.runner.run(
             (str(found), self.stdin_option, str(path)),
             cwd=project,
@@ -44,14 +44,14 @@ class PreEditDetectorsHook(EditHook):
             stdin=source.encode(),
         )
         if result is None:
-            return self._not_checked(path, f"{found} did not run or timed out")
+            return self._render_not_checked(path, f"{found} did not run or timed out")
         if result.returncode == 0:
             return ""
         if result.returncode != _VIOLATIONS_EXIT_CODE:
             reason = f"{found} exited with {result.returncode}\n{result.output}"
-            return self._not_checked(path, reason)
+            return self._render_not_checked(path, reason)
         return f"Blocked: {path} would have findings:\n{result.output}"
 
     @staticmethod
-    def _not_checked(path: Path, reason: str) -> str:
+    def _render_not_checked(path: Path, reason: str) -> str:
         return f"Blocked: {path} could not be checked by any-hook: {reason}\n"

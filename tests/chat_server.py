@@ -5,6 +5,57 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Self
 
+from pydantic import BaseModel, ConfigDict
+
+
+class _Message(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    role: str
+    content: str | None
+    refusal: str | None
+
+
+class _Choice(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    index: int
+    finish_reason: str
+    message: _Message
+
+
+class _Usage(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+
+
+class _Completion(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: str
+    object: str
+    created: int
+    model: str
+    choices: tuple[_Choice, ...]
+    usage: _Usage
+
+
+class _ErrorDetail(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    message: str
+    type: str
+    code: str
+
+
+class _ErrorBody(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    error: _ErrorDetail
+
 
 class ChatServer:
     """Answers every chat completion with one canned reply and records the requests."""
@@ -25,7 +76,8 @@ class ChatServer:
                 self.send_response(outer.status)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps(outer._body()).encode())
+                body = outer._render_body().model_dump()
+                self.wfile.write(json.dumps(body).encode())
 
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._thread = threading.Thread(
@@ -42,27 +94,27 @@ class ChatServer:
         self.content = None if answers is None else json.dumps(answers)
         self.refusal = refusal
 
-    def _body(self) -> dict[str, object]:
+    def _render_body(self) -> _Completion | _ErrorBody:
         if self.status != 200:
-            return {"error": {"message": "server said no", "type": "x", "code": "x"}}
-        return {
-            "id": "chatcmpl-1",
-            "object": "chat.completion",
-            "created": 0,
-            "model": "test-model",
-            "choices": [
-                {
-                    "index": 0,
-                    "finish_reason": "stop",
-                    "message": {
-                        "role": "assistant",
-                        "content": self.content,
-                        "refusal": self.refusal,
-                    },
-                }
-            ],
-            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
-        }
+            return _ErrorBody(
+                error=_ErrorDetail(message="server said no", type="x", code="x")
+            )
+        return _Completion(
+            id="chatcmpl-1",
+            object="chat.completion",
+            created=0,
+            model="test-model",
+            choices=(
+                _Choice(
+                    index=0,
+                    finish_reason="stop",
+                    message=_Message(
+                        role="assistant", content=self.content, refusal=self.refusal
+                    ),
+                ),
+            ),
+            usage=_Usage(prompt_tokens=1, completion_tokens=1, total_tokens=2),
+        )
 
     def __enter__(self) -> Self:
         self._thread.start()

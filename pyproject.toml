@@ -69,3 +69,6 @@ follow_imports = "skip"
 [tool.ruff]
 line-length = 88
 target-version = "py312"
+
+[tool.ruff.lint]
+extend-select = ["SLF001"]

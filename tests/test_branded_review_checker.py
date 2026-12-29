@@ -2,7 +2,7 @@ import pytest
 
 from agentic_hooks.classifier import ClassificationFailure, SourceFile
 from agentic_hooks.classifier._jev import JevClassifier
-from agentic_hooks.classifier.cache.sqlite import SqliteCache
+from agentic_hooks.classifier.cache.postgres import PostgresCache
 from agentic_hooks.hooks.dto_method_check import (
     FILE_INSTRUCTION,
     ActionCriteria,
@@ -161,7 +161,7 @@ async def test_a_classifier_failure_fails_closed() -> None:
 def test_the_default_classifier_is_jev_with_a_cache() -> None:
     classifier = BrandedReviewChecker().classifier
     assert isinstance(classifier, JevClassifier)
-    assert isinstance(classifier.cache, SqliteCache)
+    assert isinstance(classifier.cache, PostgresCache)
     assert classifier.cache.namespace == "FileCriteria"
 
 
