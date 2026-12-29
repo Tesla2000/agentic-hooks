@@ -17,7 +17,7 @@ class TestAskUserQuestionPathHook:
     ) -> None:
         hook = AskUserQuestionPathHook(
             rewriter=SETUP.build_rewriter(),
-            container_check=SETUP.build_inside_check(tmp_path),
+            container_check=SETUP.build_check(tmp_path),
         )
         payload = payloads.ask_user_question("Edit /workspace/a.py?", "/workspace/a.py")
         assert await hook.run(payload) == ClaudeExitCode.SUCCESS
@@ -34,7 +34,7 @@ class TestAskUserQuestionPathHook:
     ) -> None:
         hook = AskUserQuestionPathHook(
             rewriter=SETUP.build_rewriter(),
-            container_check=SETUP.build_inside_check(tmp_path),
+            container_check=SETUP.build_check(tmp_path),
         )
         payload = payloads.ask_user_question("Proceed?", "yes")
         assert await hook.run(payload) == ClaudeExitCode.SUCCESS
@@ -49,7 +49,7 @@ class TestAskUserQuestionPathHook:
         monkeypatch.delenv("IS_SANDBOX", raising=False)
         hook = AskUserQuestionPathHook(
             rewriter=SETUP.build_rewriter(),
-            container_check=SETUP.build_outside_check(tmp_path),
+            container_check=SETUP.build_check(tmp_path, is_inside=False),
         )
         payload = payloads.ask_user_question("/workspace/a.py?", "/workspace/a.py")
         assert await hook.run(payload) == ClaudeExitCode.SUCCESS
@@ -58,6 +58,6 @@ class TestAskUserQuestionPathHook:
     async def test_other_events_are_ignored(self, tmp_path: Path) -> None:
         hook = AskUserQuestionPathHook(
             rewriter=SETUP.build_rewriter(),
-            container_check=SETUP.build_inside_check(tmp_path),
+            container_check=SETUP.build_check(tmp_path),
         )
         assert await hook.run(payloads.stop()) == ClaudeExitCode.SUCCESS

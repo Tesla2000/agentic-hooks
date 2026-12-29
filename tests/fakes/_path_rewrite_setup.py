@@ -24,10 +24,8 @@ class PathRewriteSetup(BaseModel):
             host_root=HostRoot(override=self.host),
         )
 
-    def build_inside_check(self, tmp_path: Path) -> ContainerCheck:
+    def build_check(self, tmp_path: Path, is_inside: bool = True) -> ContainerCheck:
         marker = tmp_path / "dockerenv"
-        marker.write_text("")
+        if is_inside:
+            marker.write_text("")
         return ContainerCheck(marker=marker)
-
-    def build_outside_check(self, tmp_path: Path) -> ContainerCheck:
-        return ContainerCheck(marker=tmp_path / "missing")

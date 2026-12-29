@@ -17,7 +17,7 @@ class TestPathRewriteStopHook:
     ) -> None:
         hook = PathRewriteStopHook(
             rewriter=SETUP.build_rewriter(),
-            container_check=SETUP.build_inside_check(tmp_path),
+            container_check=SETUP.build_check(tmp_path),
         )
         message = "edit /workspace/a.py"
         code = await hook.run(payloads.stop(last_message=message))
@@ -31,7 +31,7 @@ class TestPathRewriteStopHook:
     ) -> None:
         hook = PathRewriteStopHook(
             rewriter=SETUP.build_rewriter(),
-            container_check=SETUP.build_inside_check(tmp_path),
+            container_check=SETUP.build_check(tmp_path),
         )
         payload = payloads.stop(last_message="/workspace/a.py", stop_hook_active=True)
         assert await hook.run(payload) == ClaudeExitCode.SUCCESS
@@ -43,7 +43,7 @@ class TestPathRewriteStopHook:
     ) -> None:
         hook = PathRewriteStopHook(
             rewriter=SETUP.build_rewriter(),
-            container_check=SETUP.build_inside_check(tmp_path),
+            container_check=SETUP.build_check(tmp_path),
         )
         payload = payloads.stop(last_message="all good")
         assert await hook.run(payload) == ClaudeExitCode.SUCCESS
@@ -52,7 +52,7 @@ class TestPathRewriteStopHook:
     async def test_passes_without_a_message(self, tmp_path: Path) -> None:
         hook = PathRewriteStopHook(
             rewriter=SETUP.build_rewriter(),
-            container_check=SETUP.build_inside_check(tmp_path),
+            container_check=SETUP.build_check(tmp_path),
         )
         assert await hook.run(payloads.stop()) == ClaudeExitCode.SUCCESS
 
@@ -65,7 +65,7 @@ class TestPathRewriteStopHook:
         monkeypatch.delenv("IS_SANDBOX", raising=False)
         hook = PathRewriteStopHook(
             rewriter=SETUP.build_rewriter(),
-            container_check=SETUP.build_outside_check(tmp_path),
+            container_check=SETUP.build_check(tmp_path, is_inside=False),
         )
         payload = payloads.stop(last_message="/workspace/a.py")
         assert await hook.run(payload) == ClaudeExitCode.SUCCESS
@@ -74,7 +74,7 @@ class TestPathRewriteStopHook:
     async def test_other_events_are_ignored(self, tmp_path: Path) -> None:
         hook = PathRewriteStopHook(
             rewriter=SETUP.build_rewriter(),
-            container_check=SETUP.build_inside_check(tmp_path),
+            container_check=SETUP.build_check(tmp_path),
         )
         assert (
             await hook.run(payloads.prompt("/workspace/a.py")) == ClaudeExitCode.SUCCESS
