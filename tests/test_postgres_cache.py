@@ -128,7 +128,8 @@ async def test_many_files_from_an_unreachable_server_are_a_failure(
 ) -> None:
     database.refuse = OSError(f"cannot reach {_URL}")
     expected = CacheFailure(reason="PostgreSQL OSError")
-    assert await _cache().get_all((_FILE,)) == expected
+    other = SourceFile(label="b.py", source="y = 2\n")
+    assert await _cache().get_all((_FILE, other)) == expected
 
 
 async def test_a_failing_read_of_many_files_is_a_failure(
@@ -136,7 +137,8 @@ async def test_a_failing_read_of_many_files_is_a_failure(
 ) -> None:
     database.fail_on = "SELECT"
     expected = CacheFailure(reason="PostgreSQL ProgrammingError")
-    assert await _cache().get_all((_FILE,)) == expected
+    other = SourceFile(label="b.py", source="y = 2\n")
+    assert await _cache().get_all((_FILE, other)) == expected
 
 
 async def test_what_was_read_or_written_needs_no_connection_again(

@@ -119,6 +119,9 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
         self, files: tuple[SourceFile, ...]
     ) -> tuple[str | None, ...] | CacheFailure:
         """One connection and one query for however many files."""
+        if len(files) == 1:
+            stored = await self._read(files[0])
+            return stored if isinstance(stored, CacheFailure) else (stored,)
         connection = await self.connector.connect()
         if isinstance(connection, psycopg.Error | OSError):
             return self._report_failure(connection)
