@@ -32,8 +32,8 @@ def _git_lists(
 
 
 def test_names() -> None:
-    assert PrecommitGate.identify() == "precommit"
-    assert PrecommitGate.title() == "pre-commit"
+    assert PrecommitGate.identifier == "precommit"
+    assert PrecommitGate.title == "pre-commit"
 
 
 async def test_runs_pre_commit_on_changed_and_untracked_files(tmp_path: Path) -> None:
@@ -53,7 +53,7 @@ async def test_failing_hooks_block_with_their_output(tmp_path: Path) -> None:
     runner = _git_lists(changed="a.py\n", precommit=failed("ruff failed"))
     gate = _gate(tmp_path, runner)
     assert await gate.run(payloads.stop()) == ClaudeExitCode.BLOCKING_ERROR
-    assert gate.locate_log("s1").read_text() == "ruff failed"
+    assert gate.files("s1", "log").read_text() == "ruff failed"
 
 
 async def test_nothing_changed_passes_without_running_pre_commit(

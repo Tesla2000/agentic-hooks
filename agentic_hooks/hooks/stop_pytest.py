@@ -11,7 +11,7 @@ A project with no tests passes: pytest exits with ``no_tests_code`` (5) when it
 collects nothing.
 """
 
-from typing import Literal
+from typing import ClassVar, Literal
 
 from claude_code_payloads import HookPayload
 
@@ -25,13 +25,9 @@ class PytestStopHook(StopCheckpoint):
     success_code: int = 0
     no_tests_code: int = 5
 
-    @classmethod
-    def identify(cls) -> str:
-        return "pytest"
+    identifier: ClassVar[str] = "pytest"
 
-    @classmethod
-    def title(cls) -> str:
-        return "pytest"
+    title: ClassVar[str] = "pytest"
 
     async def _run(
         self, payload: HookPayload
@@ -39,8 +35,8 @@ class PytestStopHook(StopCheckpoint):
         request = payload
         output = self._collect_failure()
         if output:
-            return self.block(request.session_id, output)
-        return self.pass_gate(request.session_id)
+            return self._block(request.session_id, output)
+        return self._pass_gate(request.session_id)
 
     def _collect_failure(self) -> str:
         if not self.runner.is_available(self.required_program):

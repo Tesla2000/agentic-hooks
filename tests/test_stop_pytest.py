@@ -11,8 +11,8 @@ def _hook(tmp_path: Path, runner: ScriptedRunner) -> PytestStopHook:
 
 
 def test_names() -> None:
-    assert PytestStopHook.identify() == "pytest"
-    assert PytestStopHook.title() == "pytest"
+    assert PytestStopHook.identifier == "pytest"
+    assert PytestStopHook.title == "pytest"
 
 
 async def test_passing_suite_passes_the_gate(tmp_path: Path) -> None:
@@ -32,7 +32,7 @@ async def test_failing_suite_blocks_with_its_output(
     runner = ScriptedRunner(responder=lambda command: failed("1 failed", "trace"))
     hook = _hook(tmp_path, runner)
     assert await hook.run(payloads.stop()) == ClaudeExitCode.BLOCKING_ERROR
-    assert hook.locate_log("s1").read_text() == "1 failed" + "trace"
+    assert hook.files("s1", "log").read_text() == "1 failed" + "trace"
 
 
 async def test_missing_uv_skips_the_suite(tmp_path: Path) -> None:
@@ -49,6 +49,6 @@ async def test_suite_that_cannot_run_passes(tmp_path: Path) -> None:
 async def test_passing_clears_earlier_failures(tmp_path: Path) -> None:
     runner = ScriptedRunner(responder=lambda command: ok())
     hook = _hook(tmp_path, runner)
-    hook.locate_counter("s1").write_text("2")
+    hook.files("s1", "count").write_text("2")
     await hook.run(payloads.stop())
-    assert not hook.locate_counter("s1").exists()
+    assert not hook.files("s1", "count").exists()

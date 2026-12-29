@@ -11,7 +11,7 @@ from agentic_hooks.classifier.cache.factory import CacheFactory
 from agentic_hooks.classifier.cache.postgres import PostgresCache
 from agentic_hooks.classifier.cache.sqlite import SqliteCache
 from agentic_hooks.classifier.model_provider import ModelProvider
-from tests.fakes import PostgresDatabase
+from tests.fakes import PostgresDatabase, read_one
 
 _FILE = SourceFile(label="a.py", source="x = 1\n")
 _URL = "postgresql://db.invalid/verdicts"
@@ -40,9 +40,9 @@ def _cache() -> PostgresCache:
 
 async def test_a_value_is_read_back(database: PostgresDatabase) -> None:
     cache = _cache()
-    assert await cache.get(_FILE) is None
+    assert await read_one(cache, _FILE) is None
     assert await cache.put(_FILE, _Value(text="v")) is None
-    assert await cache.get(_FILE) == _Value(text="v")
+    assert await read_one(cache, _FILE) == _Value(text="v")
     assert set(database.urls) == {_URL}
     assert database.closed == len(database.urls)
 
@@ -58,7 +58,7 @@ async def test_connector_arguments_override_the_environment(
             "namespace": "q",
         }
     )
-    await cache.get(_FILE)
+    await read_one(cache, _FILE)
     assert database.urls == ["postgresql://other.invalid/x"]
 
 
@@ -68,7 +68,7 @@ async def test_an_unreachable_server_is_a_failure_without_the_url(
 ) -> None:
     database.refuse = refusal(f"cannot reach {_URL}")
     expected = CacheFailure(reason=f"PostgreSQL {refusal.__name__}")
-    assert await _cache().get(_FILE) == expected
+    assert await read_one(_cache(), _FILE) == expected
     assert await _cache().put(_FILE, _Value(text="v")) == expected
 
 
@@ -78,7 +78,7 @@ async def test_a_failing_statement_is_a_failure(
 ) -> None:
     database.fail_on = statement
     cache = _cache()
-    results = (await cache.get(_FILE), await cache.put(_FILE, _Value(text="v")))
+    results = (await read_one(cache, _FILE), await cache.put(_FILE, _Value(text="v")))
     assert CacheFailure(reason="PostgreSQL ProgrammingError") in results
 
 
@@ -101,9 +101,9 @@ async def test_every_write_adds_an_event_and_the_latest_wins(
         ("x = 1", "a.py", project),
         ("x = 1", "b.py", project),
     ]
-    assert await cache.get(_FILE) == _Value(text="b")
+    assert await read_one(cache, _FILE) == _Value(text="b")
     other = PostgresCache(model_provider=_Provider(), namespace="other")
-    assert await other.get(_FILE) is None
+    assert await read_one(other, _FILE) is None
 
 
 async def test_many_files_are_read_over_one_connection(
@@ -128,7 +128,8 @@ async def test_many_files_from_an_unreachable_server_are_a_failure(
 ) -> None:
     database.refuse = OSError(f"cannot reach {_URL}")
     expected = CacheFailure(reason="PostgreSQL OSError")
-    assert await _cache().get_all((_FILE,)) == expected
+    other = SourceFile(label="b.py", source="y = 2\n")
+    assert await _cache().get_all((_FILE, other)) == expected
 
 
 async def test_a_failing_read_of_many_files_is_a_failure(
@@ -136,7 +137,8 @@ async def test_a_failing_read_of_many_files_is_a_failure(
 ) -> None:
     database.fail_on = "SELECT"
     expected = CacheFailure(reason="PostgreSQL ProgrammingError")
-    assert await _cache().get_all((_FILE,)) == expected
+    other = SourceFile(label="b.py", source="y = 2\n")
+    assert await _cache().get_all((_FILE, other)) == expected
 
 
 async def test_what_was_read_or_written_needs_no_connection_again(
@@ -147,10 +149,10 @@ async def test_what_was_read_or_written_needs_no_connection_again(
     await _cache().put(other, _Value(text="b"))
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path / "elsewhere"))
     cache = _cache()
-    assert await cache.get(_FILE) == _Value(text="a")
+    assert await read_one(cache, _FILE) == _Value(text="a")
     assert await cache.get_all((other,)) == (_Value(text="b"),)
     database.refuse = OSError("down")
-    assert await cache.get(_FILE) == _Value(text="a")
+    assert await read_one(cache, _FILE) == _Value(text="a")
     values = await cache.get_all((other, _FILE))
     assert values == (_Value(text="b"), _Value(text="a"))
 
@@ -162,9 +164,9 @@ async def test_a_change_made_elsewhere_is_seen_once_the_copy_is_deleted(
     await cache.put(_FILE, _Value(text="old"))
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path / "elsewhere"))
     await _cache().put(_FILE, _Value(text="new"))
-    assert await cache.get(_FILE) == _Value(text="old")
+    assert await read_one(cache, _FILE) == _Value(text="old")
     cache.local_copy.connector.path.unlink()
-    assert await cache.get(_FILE) == _Value(text="new")
+    assert await read_one(cache, _FILE) == _Value(text="new")
 
 
 async def test_a_local_copy_that_cannot_be_opened_is_a_failure(
@@ -172,7 +174,7 @@ async def test_a_local_copy_that_cannot_be_opened_is_a_failure(
 ) -> None:
     cache = _cache()
     cache.local_copy.connector.path.mkdir(parents=True)
-    assert isinstance(await cache.get(_FILE), CacheFailure)
+    assert isinstance(await read_one(cache, _FILE), CacheFailure)
     assert isinstance(await cache.get_all((_FILE,)), CacheFailure)
     assert isinstance(await cache.put(_FILE, _Value(text="v")), CacheFailure)
 
@@ -186,5 +188,5 @@ async def test_a_value_that_cannot_be_copied_is_a_failure(
     with patch.object(
         SqliteCache, SqliteCache.put.__name__, autospec=True, return_value=failure
     ):
-        assert await _cache().get(_FILE) == failure
+        assert await read_one(_cache(), _FILE) == failure
         assert await _cache().get_all((_FILE,)) == failure

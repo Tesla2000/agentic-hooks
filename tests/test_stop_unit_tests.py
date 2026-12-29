@@ -23,8 +23,8 @@ def _with_unit_tests(tmp_path: Path) -> None:
 
 
 def test_names_and_command() -> None:
-    assert UnitTestGate.identify() == "unit-tests"
-    assert UnitTestGate.title() == "Unit tests"
+    assert UnitTestGate.identifier == "unit-tests"
+    assert UnitTestGate.title == "Unit tests"
     assert UnitTestGate().command == ("uv", "run", "pytest", "tests/unit", "-q", "-x")
 
 
@@ -44,7 +44,7 @@ async def test_failing_unit_tests_block(tmp_path: Path) -> None:
     gate = _gate(tmp_path, runner)
     payload = payloads.stop(transcript=_transcript(tmp_path, "implementation"))
     assert await gate.run(payload) == ClaudeExitCode.BLOCKING_ERROR
-    assert gate.locate_log("s1").read_text() == "1 failed"
+    assert gate.files("s1", "log").read_text() == "1 failed"
 
 
 async def test_tests_that_cannot_run_pass(tmp_path: Path) -> None:

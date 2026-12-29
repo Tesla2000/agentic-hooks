@@ -265,7 +265,7 @@ async def test_the_hooks_follow_the_check(
 
 
 def test_the_stop_gate_names_itself() -> None:
-    assert (StopNameHook.identify(), StopNameHook.title()) == ("names", "Name check")
+    assert (StopNameHook.identifier, StopNameHook.title) == ("names", "Name check")
 
 
 async def test_a_client_that_cannot_start_blocks(

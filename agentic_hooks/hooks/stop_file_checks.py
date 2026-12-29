@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 from pydantic import Field
 
 from agentic_hooks.hooks.dto_method_check import CheckSuite, FileChecker
@@ -23,10 +25,6 @@ class FileChecksStopHook(DtoStopHook):
         )
     )
 
-    @classmethod
-    def identify(cls) -> str:
-        return "file-checks"
+    identifier: ClassVar[str] = "file-checks"
 
-    @classmethod
-    def title(cls) -> str:
-        return "File check"
+    title: ClassVar[str] = "File check"

@@ -1,6 +1,7 @@
 import json
 import sys
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 from claude_code_payloads import HookPayload
@@ -16,16 +17,12 @@ from tests.fakes import ScriptedRunner
 class _Gate(StopCheckpoint):
     output: str = "failure output"
 
-    @classmethod
-    def identify(cls) -> str:
-        return "demo"
+    identifier: ClassVar[str] = "demo"
 
-    @classmethod
-    def title(cls) -> str:
-        return "Demo gate"
+    title: ClassVar[str] = "Demo gate"
 
     async def _run(self, payload: HookPayload) -> ClaudeExitCode:
-        return self.block(payload.session_id, self.output)
+        return self._block(payload.session_id, self.output)
 
 
 def _gate(
@@ -61,8 +58,8 @@ def test_project_falls_back_to_the_working_directory(
 
 def test_state_files_are_named_after_the_gate_and_session(tmp_path: Path) -> None:
     gate = _gate(tmp_path)
-    assert gate.locate_counter("s1") == tmp_path / "claude-demo-s1.count"
-    assert gate.locate_log("s1") == tmp_path / "claude-demo-s1.log"
+    assert gate.files("s1", "count") == tmp_path / "claude-demo-s1.count"
+    assert gate.files("s1", "log") == tmp_path / "claude-demo-s1.log"
 
 
 async def test_a_failure_blocks_and_tells_claude_to_ask(
@@ -74,8 +71,8 @@ async def test_a_failure_blocks_and_tells_claude_to_ask(
     assert "Demo gate failed (attempt 1/5)" in err
     assert "failure output" in err
     assert "AskUserQuestion" in err
-    assert gate.locate_counter("s1").read_text() == "1"
-    assert gate.locate_log("s1").read_text() == "failure output"
+    assert gate.files("s1", "count").read_text() == "1"
+    assert gate.files("s1", "log").read_text() == "failure output"
 
 
 async def test_the_stop_is_allowed_after_max_failures(
@@ -122,27 +119,28 @@ async def test_only_the_tail_of_the_output_is_shown_but_all_is_saved(
     assert "line 9" in err
     assert "line 8" in err
     assert "line 7" not in err
-    assert gate.locate_log("s1").read_text() == output
+    assert gate.files("s1", "log").read_text() == output
 
 
-def test_passing_clears_the_failure_state(tmp_path: Path) -> None:
-    gate = _gate(tmp_path)
-    gate.locate_counter("s1").write_text("3")
-    gate.locate_log("s1").write_text("old")
-    assert gate.pass_gate("s1") == ClaudeExitCode.SUCCESS
-    assert not gate.locate_counter("s1").exists()
-    assert not gate.locate_log("s1").exists()
+async def test_passing_clears_the_failure_state(tmp_path: Path) -> None:
+    gate = _CountingGate(project=tmp_path, state_dir=tmp_path)
+    gate.files("s1", "count").write_text("3")
+    gate.files("s1", "log").write_text("old")
+    assert await gate.run(payloads.stop(session_id="s1")) == ClaudeExitCode.SUCCESS
+    assert not gate.files("s1", "count").exists()
+    assert not gate.files("s1", "log").exists()
 
 
-def test_passing_with_no_state_is_fine(tmp_path: Path) -> None:
-    assert _gate(tmp_path).pass_gate("s1") == ClaudeExitCode.SUCCESS
+async def test_passing_with_no_state_is_fine(tmp_path: Path) -> None:
+    gate = _CountingGate(project=tmp_path, state_dir=tmp_path)
+    assert await gate.run(payloads.stop()) == ClaudeExitCode.SUCCESS
 
 
 async def test_an_unreadable_counter_restarts_the_count(tmp_path: Path) -> None:
     gate = _gate(tmp_path)
-    gate.locate_counter("s1").write_text("not a number")
+    gate.files("s1", "count").write_text("not a number")
     await gate.run(payloads.stop())
-    assert gate.locate_counter("s1").read_text() == "1"
+    assert gate.files("s1", "count").read_text() == "1"
 
 
 async def test_state_that_cannot_be_written_does_not_break_the_gate(
@@ -157,19 +155,15 @@ class _CountingGate(StopCheckpoint):
     passes: bool = True
     runs: list[int] = Field(default_factory=list)
 
-    @classmethod
-    def identify(cls) -> str:
-        return "counting"
+    identifier: ClassVar[str] = "counting"
 
-    @classmethod
-    def title(cls) -> str:
-        return "Counting gate"
+    title: ClassVar[str] = "Counting gate"
 
     async def _run(self, payload: HookPayload) -> ClaudeExitCode:
         self.runs.append(1)
         if self.passes:
-            return self.pass_gate(payload.session_id)
-        return self.block(payload.session_id, "failure")
+            return self._pass_gate(payload.session_id)
+        return self._block(payload.session_id, "failure")
 
 
 def _repository(root: Path) -> Path:

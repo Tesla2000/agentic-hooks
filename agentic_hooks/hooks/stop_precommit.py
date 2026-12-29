@@ -11,7 +11,7 @@ changed, the project has no pre-commit config, or uv is not installed. The
 command is a JSON list; the changed files are appended to it.
 """
 
-from typing import Literal
+from typing import ClassVar, Literal
 
 from claude_code_payloads import HookPayload
 
@@ -38,15 +38,11 @@ class PrecommitGate(StopCheckpoint):
         ("ls-files", "--others", "--exclude-standard"),
     )
 
-    @classmethod
-    def identify(cls) -> str:
-        return "precommit"
+    identifier: ClassVar[str] = "precommit"
 
-    @classmethod
-    def title(cls) -> str:
-        return "pre-commit"
+    title: ClassVar[str] = "pre-commit"
 
-    def list_changed_files(self) -> list[str]:
+    def _list_changed_files(self) -> list[str]:
         names = [
             name
             for arguments in self.git_commands
@@ -68,9 +64,9 @@ class PrecommitGate(StopCheckpoint):
         self, payload: HookPayload
     ) -> Literal[ClaudeExitCode.SUCCESS, ClaudeExitCode.BLOCKING_ERROR]:
         session_id = payload.session_id
-        files = self.list_changed_files()
+        files = self._list_changed_files()
         if not files or not (self.project / self.config).is_file():
-            return self.pass_gate(session_id)
+            return self._pass_gate(session_id)
         return self._check(session_id, files)
 
     def _check(
@@ -78,10 +74,10 @@ class PrecommitGate(StopCheckpoint):
     ) -> Literal[ClaudeExitCode.SUCCESS, ClaudeExitCode.BLOCKING_ERROR]:
         result = self._run_precommit(files)
         if result is None:
-            return self.pass_gate(session_id)
+            return self._pass_gate(session_id)
         if result.returncode != 0:
-            return self.block(session_id, result.output)
-        return self.pass_gate(session_id)
+            return self._block(session_id, result.output)
+        return self._pass_gate(session_id)
 
     def _run_precommit(self, files: list[str]) -> CommandResult | None:
         return self.runner.run((*self.command, *files), cwd=self.project)
