@@ -1,5 +1,3 @@
-from typing import ClassVar
-
 from pydantic import Field, InstanceOf
 
 from agentic_hooks.classifier import SourceFile
@@ -23,7 +21,9 @@ class BrandedReviewChecker(ClassifierFileChecker[ActionReport, ActionVerdicts]):
     its threshold.
     """
 
-    title: ClassVar[str] = "branded type guard pattern check"
+    @classmethod
+    def _get_title(cls) -> str:
+        return "branded type guard pattern check"
 
     model_provider: InstanceOf[ModelProviderProtocol[ActionVerdicts]] = Field(
         default_factory=FileCriteria

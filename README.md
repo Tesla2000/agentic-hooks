@@ -80,9 +80,10 @@ Every hook is configured by a JSON object whose `type` names the hook. The table
 | [`stop_dto_hook`](#stop_dto_hook) | Stop | The DTO check on every changed Python file |
 | [`stop_branded_actions_hook`](#stop_branded_actions_hook) | Stop | Reviews the branded type guard pattern of changed action classes |
 | [`stop_file_checks_hook`](#stop_file_checks_hook) | Stop | The DTO check and the branded action review as one gate |
+| [`stop_class_var_without_default_hook`](#stop_class_var_without_default_hook) | Stop | The `class-var-without-default-check` detector on every changed Python file |
 | [`parallel_runner_hook`](#parallel_runner_hook) | any | Runs child hooks at the same time |
 
-Gates. `precommit_gate`, `stop_pytest_hook`, `unit_test_gate`, `stop_dto_hook`, `stop_name_hook`, `stop_branded_actions_hook` and `stop_file_checks_hook` are Stop gates. While a gate fails it blocks the stop (exit code 2) and feeds the failure back, with a note to ask the user through `AskUserQuestion` if Claude cannot fix it. After 2 failures in a row (`max_failures`) the gate lets the stop happen, with a message that the issues were not fixed, so a session cannot loop forever. Each gate keeps its failure count in the system temp directory. A gate that passed is skipped on the next Stop while the work tree is the same as when it passed (`is_unchanged_skipped`, default `true`). The state is HEAD, the tracked changes and the contents of untracked files, nested repositories included, and it is kept per session and gate. A gate that failed, or ran outside a git repository, always runs again.
+Gates. `precommit_gate`, `stop_pytest_hook`, `unit_test_gate`, `stop_dto_hook`, `stop_name_hook`, `stop_branded_actions_hook`, `stop_file_checks_hook` and `stop_class_var_without_default_hook` are Stop gates. While a gate fails it blocks the stop (exit code 2) and feeds the failure back, with a note to ask the user through `AskUserQuestion` if Claude cannot fix it. After 2 failures in a row (`max_failures`) the gate lets the stop happen, with a message that the issues were not fixed, so a session cannot loop forever. Each gate keeps its failure count in the system temp directory. A gate that passed is skipped on the next Stop while the work tree is the same as when it passed (`is_unchanged_skipped`, default `true`). The state is HEAD, the tracked changes and the contents of untracked files, nested repositories included, and it is kept per session and gate. A gate that failed, or ran outside a git repository, always runs again.
 
 Edit checks. The edit hooks read the file as it will be after the edit. They skip anything that is not a `.py` file (`suffixes`) and anything under `tests/` (`exclusions`).
 
@@ -136,7 +137,7 @@ PreToolUse on edits, for `.py` files outside `tests/`. It blocks an edit that le
 
 ### pre_edit_detectors_hook
 
-PreToolUse on edits, for `.py` files outside `tests/`. It passes the source the edit would leave behind to the `any-hook` executable (`--check-stdin-as <path>`), which runs these per-file detectors of `any-hook`: `arbitrary-types-allowed-check`, `comment-detector`, `field-validator-check`, `forbidden-functions`, `instance-of-pydantic-model-detector`, `leaky-mapping-typing`, `local-imports`, `mark-any`, `multiple-public-classes-check`, `static-method-class-reference`, `test-if-checker`. The options of each detector come from the `any-hook` entry of the project's `.pre-commit-config.yaml`. Rewriting modifiers (such as `remove-f-prefix` or `typing-to-builtin`) are left to pre-commit, which applies their fixes; an edit check would block on them. `check-untracked` and `small-package-check` judge other files, so they stay with pre-commit too. Nothing is written to disk. The executable is looked up in `executable_directories` (default `.venv/bin` under the project) and then on `PATH`. When the check cannot run (no executable, no config or no `any-hook` entry in it, a run that fails or times out after `timeout`, default 30 s), the edit is blocked with the reason. A finding blocks the edit with the detector output. Because the whole resulting file is checked, an existing finding blocks any edit to that file.
+PreToolUse on edits, for `.py` files outside `tests/`. It passes the source the edit would leave behind to the `any-hook` executable (`--check-stdin-as <path>`), which runs these per-file detectors of `any-hook`: `arbitrary-types-allowed-check`, `class-var-without-default-check`, `comment-detector`, `field-validator-check`, `forbidden-functions`, `instance-of-pydantic-model-detector`, `leaky-mapping-typing`, `local-imports`, `mark-any`, `multiple-public-classes-check`, `static-method-class-reference`, `test-if-checker`. The options of each detector come from the `any-hook` entry of the project's `.pre-commit-config.yaml`. Rewriting modifiers (such as `remove-f-prefix` or `typing-to-builtin`) are left to pre-commit, which applies their fixes; an edit check would block on them. `check-untracked` and `small-package-check` judge other files, so they stay with pre-commit too. Nothing is written to disk. The executable is looked up in `executable_directories` (default `.venv/bin` under the project) and then on `PATH`. When the check cannot run (no executable, no config or no `any-hook` entry in it, a run that fails or times out after `timeout`, default 30 s), the edit is blocked with the reason. A finding blocks the edit with the detector output. Because the whole resulting file is checked, an existing finding blocks any edit to that file.
 
 `any-hook` itself has no stdin mode, so the shipped config points at the `tools/any-hook-check-stdin` wrapper. It needs `any-hook` on `PATH` or in the project's `.venv/bin`, for example as a dev dependency.
 
@@ -214,6 +215,14 @@ Stop gate. It runs what `stop_dto_hook` and `stop_branded_actions_hook` run, one
 
 ```json
 {"type": "stop_file_checks_hook", "classifier": {"type": "jev"}, "cache": {"type": "sqlite"}}
+```
+
+### stop_class_var_without_default_hook
+
+Stop gate. The `class-var-without-default-check` detector of `any-hook` on every changed Python file outside `tests/`. It flags a class-level `ClassVar` annotation with no value, which creates no attribute at runtime, while type checkers treat the name as defined. Protocol classes are exempt. It runs the `any-hook` executable (`executable`, looked up in `executable_directories` and then on `PATH`) with `--modifiers` set to this detector only (`modifiers`). It passes when nothing changed, when the executable is not found, or when it cannot run. It fails the gate with the detector output when it reports findings.
+
+```json
+{"type": "stop_class_var_without_default_hook", "timeout": 60}
 ```
 
 ### parallel_runner_hook

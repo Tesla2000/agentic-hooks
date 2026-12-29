@@ -27,6 +27,9 @@
       },
       {
         "type": "path_rewrite_stop_hook"
+      },
+      {
+        "type": "stop_class_var_without_default_hook"
       }
     ]
   }
