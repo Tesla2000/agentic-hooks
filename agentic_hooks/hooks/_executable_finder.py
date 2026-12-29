@@ -1,6 +1,6 @@
 import os
 import shutil
-from collections.abc import Sequence
+from collections.abc import Iterable
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -11,7 +11,7 @@ class ExecutableFinder(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    def find(self, program: str, directories: Sequence[Path] = ()) -> Path | None:
+    def find(self, program: str, directories: Iterable[Path] = ()) -> Path | None:
         search_path = os.pathsep.join(
             (*map(str, directories), os.environ.get("PATH", os.defpath))
         )

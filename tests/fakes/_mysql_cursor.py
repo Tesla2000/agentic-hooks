@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Self
 
 from aiomysql import ProgrammingError
@@ -17,7 +18,7 @@ class MysqlCursor:
     async def __aexit__(self, *exc: object) -> None:
         return None
 
-    async def execute(self, sql: str, params: tuple[str, ...] = ()) -> None:
+    async def execute(self, sql: str, params: Sequence[str] = ()) -> None:
         self._database.executed.append((sql, params))
         if self._database.fail_on in sql:
             raise ProgrammingError(1064, "bad sql")

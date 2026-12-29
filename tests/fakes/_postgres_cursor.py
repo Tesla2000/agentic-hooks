@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Self
 
 from tests.fakes._postgres_store import PostgresStore
@@ -26,7 +27,7 @@ class PostgresCursor(_PostgresRows):
     async def __aexit__(self, *exc: object) -> None:
         return None
 
-    async def execute(self, sql: str | bytes, params: tuple[str, ...] = ()) -> None:
+    async def execute(self, sql: str | bytes, params: Sequence[str] = ()) -> None:
         text = sql.decode() if isinstance(sql, bytes) else sql
         if self._database.fail_on in text:
             raise self._database.error("bad sql")

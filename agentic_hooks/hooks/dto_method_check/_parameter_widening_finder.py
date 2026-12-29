@@ -51,5 +51,14 @@ class ParameterWideningFinder(BaseModel):
         return tuple(
             f"{arg.arg}: {ast.unparse(arg.annotation)}"
             for arg in parameters
-            if arg.annotation is not None and arg.arg not in {"self", "cls"}
+            if arg.annotation is not None
+            and arg.arg not in {"self", "cls"}
+            and not self._is_mapping(arg.annotation)
         )
+
+    def _is_mapping(self, annotation: ast.expr) -> bool:
+        """``Mapping`` is the widest read-only mapping type, so nothing widens it."""
+        base = annotation.value if isinstance(annotation, ast.Subscript) else annotation
+        if isinstance(base, ast.Name):
+            return base.id == "Mapping"
+        return isinstance(base, ast.Attribute) and base.attr == "Mapping"

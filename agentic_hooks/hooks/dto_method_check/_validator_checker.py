@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from typing import ClassVar
 
 from pydantic import Field, InstanceOf
@@ -30,10 +31,10 @@ class ValidatorChecker(ClassifierFileChecker[ValidatorReport, ValidatorVerdicts]
     def _find_reports(self, file: SourceFile) -> tuple[ValidatorReport, ...]:
         return self.validator_finder.find_reports(file)
 
-    def _message(
+    def _build_message(
         self,
-        reports: tuple[ValidatorReport, ...],
-        verdicts: tuple[ValidatorVerdicts, ...],
+        reports: Iterable[ValidatorReport],
+        verdicts: Iterable[ValidatorVerdicts],
     ) -> str:
         offenders = tuple(
             report

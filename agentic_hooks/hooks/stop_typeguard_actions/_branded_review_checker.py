@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from typing import ClassVar
 
 from pydantic import Field, InstanceOf
@@ -52,10 +53,10 @@ class BrandedReviewChecker(ClassifierFileChecker[ActionReport, ActionVerdicts]):
     def _find_reports(self, file: SourceFile) -> tuple[ActionReport, ...]:
         return self.action_finder.find_reports(file)
 
-    def _message(
+    def _build_message(
         self,
-        reports: tuple[ActionReport, ...],
-        verdicts: tuple[ActionVerdicts, ...],
+        reports: Iterable[ActionReport],
+        verdicts: Iterable[ActionVerdicts],
     ) -> str:
         lines = "".join(
             self._format_lines(report, verdict)

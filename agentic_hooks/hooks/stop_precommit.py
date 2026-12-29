@@ -11,9 +11,11 @@ changed, the project has no pre-commit config, or uv is not installed. The
 command is a JSON list; the changed files are appended to it.
 """
 
+from collections.abc import Iterable, Sequence
 from typing import ClassVar, Literal
 
 from claude_code_payloads import HookPayload
+from pydantic import Field
 
 from agentic_hooks.claude_exit_code import ClaudeExitCode
 from agentic_hooks.hooks._command_result import CommandResult
@@ -25,12 +27,8 @@ class _GitUnavailable(RuntimeError):
 
 
 class PrecommitGate(StopCheckpoint):
-    command: tuple[str, ...] = (
-        "uv",
-        "run",
-        "pre-commit",
-        "run",
-        "--files",
+    invocation: tuple[str, ...] = Field(
+        default=("uv", "run", "pre-commit", "run", "--files"), alias="command"
     )
     config: str = ".pre-commit-config.yaml"
     git_commands: tuple[tuple[str, ...], ...] = (
@@ -50,7 +48,7 @@ class PrecommitGate(StopCheckpoint):
         ]
         return sorted({name for name in names if (self.project / name).is_file()})
 
-    def _list_git_names(self, arguments: tuple[str, ...]) -> list[str]:
+    def _list_git_names(self, arguments: Sequence[str]) -> list[str]:
         result = self.runner.run(("git", *arguments), cwd=self.project)
         if result is None:
             raise _GitUnavailable("git could not run")
@@ -70,14 +68,14 @@ class PrecommitGate(StopCheckpoint):
         return self._check(session_id, files)
 
     def _check(
-        self, session_id: str, files: list[str]
+        self, session_id: str, files: Iterable[str]
     ) -> Literal[ClaudeExitCode.SUCCESS, ClaudeExitCode.BLOCKING_ERROR]:
         result = self._run_precommit(files)
         if result is None:
             return self._pass_gate(session_id)
         if result.returncode != 0:
-            return self._block(session_id, result.output)
+            return self._refuse_stop(session_id, result.output)
         return self._pass_gate(session_id)
 
-    def _run_precommit(self, files: list[str]) -> CommandResult | None:
-        return self.runner.run((*self.command, *files), cwd=self.project)
+    def _run_precommit(self, files: Iterable[str]) -> CommandResult | None:
+        return self.runner.run((*self.invocation, *files), cwd=self.project)

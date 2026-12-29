@@ -1,5 +1,6 @@
 import asyncio
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, InstanceOf, ValidationError
@@ -24,7 +25,7 @@ class Cache[Value: BaseModel](BaseModel, ABC):
     model_provider: InstanceOf[ModelProvider[Value]]
 
     async def get_all(
-        self, files: tuple[SourceFile, ...]
+        self, files: Sequence[SourceFile]
     ) -> tuple[Value | None, ...] | CacheFailure:
         """What ``get`` would return for each file, or the first failure."""
         stored = await self._read_all(files)
@@ -33,7 +34,7 @@ class Cache[Value: BaseModel](BaseModel, ABC):
         return tuple(None if text is None else self._parse(text) for text in stored)
 
     async def _read_all(
-        self, files: tuple[SourceFile, ...]
+        self, files: Sequence[SourceFile]
     ) -> tuple[str | None, ...] | CacheFailure:
         """Reads file by file. A cache that can read many at once overrides this."""
         slots = asyncio.Semaphore(self._reads_at_once)

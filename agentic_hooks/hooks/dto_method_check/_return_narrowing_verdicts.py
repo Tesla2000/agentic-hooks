@@ -16,6 +16,9 @@ class ReturnNarrowingVerdicts(BaseModel):
             "list, tuple, dict or set, so declaring that concrete type would "
             "be correct. Not so when the method overrides or implements a "
             "wider signature, when subclasses are expected to return other "
-            "concrete types, or when the abstract type is the contract."
+            "concrete types, when the abstract type is the contract, or when "
+            "the method returns its input unchanged or any other value whose "
+            "type is not fixed, such as a pydantic validator that passes an "
+            "object-typed argument through. Returning object is then correct."
         )
     )

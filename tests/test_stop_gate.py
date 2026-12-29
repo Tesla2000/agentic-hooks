@@ -22,7 +22,7 @@ class _Gate(StopCheckpoint):
     title: ClassVar[str] = "Demo gate"
 
     async def _run(self, payload: HookPayload) -> ClaudeExitCode:
-        return self._block(payload.session_id, self.output)
+        return self._refuse_stop(payload.session_id, self.output)
 
 
 def _gate(
@@ -163,7 +163,7 @@ class _CountingGate(StopCheckpoint):
         self.runs.append(1)
         if self.passes:
             return self._pass_gate(payload.session_id)
-        return self._block(payload.session_id, "failure")
+        return self._refuse_stop(payload.session_id, "failure")
 
 
 def _repository(root: Path) -> Path:

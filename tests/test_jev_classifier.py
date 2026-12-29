@@ -1,4 +1,3 @@
-from collections.abc import Mapping
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -31,7 +30,7 @@ class _Provider(ModelProvider[_Verdicts]):
         return _Verdicts
 
 
-def _response(scores: Mapping[str, float]) -> SystemOneResponse:
+def _response(**scores: float) -> SystemOneResponse:
     return SystemOneResponse(
         model="jev",
         usage=Usage(),
@@ -53,7 +52,7 @@ def _jev(**kwargs: object) -> AsyncMock:
 
 
 async def test_each_verdict_is_asked_as_its_own_yes_no_question() -> None:
-    jev = _jev(return_value=_response({"described": 0.9, "bare": 0.2}))
+    jev = _jev(return_value=_response(described=0.9, bare=0.2))
     with patch.object(AsyncTypeSafeClient, "system_one", jev):
         verdict = await _classifier().classify(_FILE, _INSTRUCTION)
     assert verdict == _Verdicts(described=0.9, bare=0.2)
@@ -68,14 +67,14 @@ async def test_each_verdict_is_asked_as_its_own_yes_no_question() -> None:
 
 
 async def test_scores_are_independent_and_need_not_sum_to_one() -> None:
-    jev = _jev(return_value=_response({"described": 0.9, "bare": 0.8}))
+    jev = _jev(return_value=_response(described=0.9, bare=0.8))
     with patch.object(AsyncTypeSafeClient, "system_one", jev):
         verdict = await _classifier().classify(_FILE, _INSTRUCTION)
     assert verdict == _Verdicts(described=0.9, bare=0.8)
 
 
 async def test_requests_share_one_client() -> None:
-    jev = _jev(return_value=_response({"described": 0.9, "bare": 0.2}))
+    jev = _jev(return_value=_response(described=0.9, bare=0.2))
     classifier = _classifier()
     with (
         patch.object(AsyncTypeSafeClient, "__init__", return_value=None) as init,
@@ -103,14 +102,14 @@ async def test_a_missing_api_key_is_a_failure_not_an_exception(
 
 
 async def test_a_question_jev_did_not_answer_is_a_failure() -> None:
-    jev = _jev(return_value=_response({"described": 0.5}))
+    jev = _jev(return_value=_response(described=0.5))
     with patch.object(AsyncTypeSafeClient, "system_one", jev):
         result = await _classifier().classify(_FILE, _INSTRUCTION)
     assert result == ClassificationFailure(reason="Jev gave no answer for: bare")
 
 
 async def test_a_probability_outside_zero_to_one_is_a_failure() -> None:
-    jev = _jev(return_value=_response({"described": 1.5, "bare": 0.5}))
+    jev = _jev(return_value=_response(described=1.5, bare=0.5))
     with patch.object(AsyncTypeSafeClient, "system_one", jev):
         result = await _classifier().classify(_FILE, _INSTRUCTION)
     assert isinstance(result, ClassificationFailure)
@@ -119,7 +118,7 @@ async def test_a_probability_outside_zero_to_one_is_a_failure() -> None:
 
 async def test_a_failure_is_not_cached() -> None:
     cache = MemoryCache(model_provider=_Provider())
-    jev = _jev(return_value=_response({"described": 1.5, "bare": 0.5}))
+    jev = _jev(return_value=_response(described=1.5, bare=0.5))
     with patch.object(AsyncTypeSafeClient, "system_one", jev):
         await _classifier(cache).classify(_FILE, _INSTRUCTION)
     assert cache.values == {}

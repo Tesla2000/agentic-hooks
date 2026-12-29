@@ -25,24 +25,26 @@ class PathRewriter(BaseModel):
     host_root: HostRoot = Field(default_factory=HostRoot)
 
     def find(self, text: str) -> tuple[PathReplacement, ...]:
-        host = self._host()
-        paths = dict.fromkeys(match.group() for match in self._pattern().finditer(text))
+        host = self._resolve_host()
+        paths = dict.fromkeys(
+            match.group() for match in self._compile_pattern().finditer(text)
+        )
         return tuple(
             PathReplacement(container=path, replacement=self._replace(path, host))
             for path in paths
         )
 
     def rewrite(self, text: str) -> str:
-        host = self._host()
-        return self._pattern().sub(
+        host = self._resolve_host()
+        return self._compile_pattern().sub(
             lambda match: self._replace(match.group(), host), text
         )
 
-    def _pattern(self) -> re.Pattern[str]:
+    def _compile_pattern(self) -> re.Pattern[str]:
         root = re.escape(str(self.root))
         return re.compile(rf"(?<![\w.~/]){root}(?!\.?[\w\-@+])(?:/{_SEGMENT})*/?")
 
-    def _host(self) -> Path | None:
+    def _resolve_host(self) -> Path | None:
         if self.style is PathStyle.RELATIVE:
             return None
         return self.host_root.resolve(self.root)

@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from typing import ClassVar
 
 from pydantic import Field, InstanceOf
@@ -48,10 +49,10 @@ class ParameterWideningChecker(
     def _find_reports(self, file: SourceFile) -> tuple[ParameterWideningReport, ...]:
         return self.parameter_widening_finder.find_reports(file)
 
-    def _message(
+    def _build_message(
         self,
-        reports: tuple[ParameterWideningReport, ...],
-        verdicts: tuple[ParameterWideningVerdicts, ...],
+        reports: Iterable[ParameterWideningReport],
+        verdicts: Iterable[ParameterWideningVerdicts],
     ) -> str:
         offenders = tuple(
             report

@@ -13,9 +13,12 @@ class ParameterWideningVerdicts(BaseModel):
             "The method's parameter is annotated with a concrete container, "
             "such as a list, dict, set or tuple, but the body only reads it "
             "(iterates, indexes, takes len or checks membership), so an "
-            "abstract type such as Iterable, Sequence, Mapping or Collection "
-            "would accept more callers. Not so when the body mutates the "
-            "argument, calls a method only the concrete type has, or the "
-            "method overrides a signature it must match."
+            "abstract type would accept more callers. An annotation that is "
+            "already abstract (Sequence, Iterable, Mapping, Collection, "
+            "AbstractSet, Iterator, Callable and similar) is never a yes, "
+            "and neither is one that is already the narrowest type the body "
+            "needs: indexing needs Sequence, not Iterable. Not so when the "
+            "body mutates the argument, calls a method only the concrete "
+            "type has, or the method overrides a signature it must match."
         )
     )

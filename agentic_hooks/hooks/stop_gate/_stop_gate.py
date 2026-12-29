@@ -74,7 +74,7 @@ class StopCheckpoint(Hook):
         self._remember_state(session_id)
         return ClaudeExitCode.SUCCESS
 
-    def _block(
+    def _refuse_stop(
         self, session_id: str, output: str
     ) -> Literal[ClaudeExitCode.SUCCESS, ClaudeExitCode.BLOCKING_ERROR]:
         attempt = self._record_failure(session_id)

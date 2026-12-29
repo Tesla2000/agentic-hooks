@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from pydantic import Field, InstanceOf
 
@@ -32,7 +32,7 @@ class NameChecker(FileChecker):
     ``threshold``, so a word that reads both ways passes either way.
     """
 
-    cache_config: Mapping[str, object] = {"type": "sqlite"}
+    cache_config: Mapping[str, object] = {"type": "postgres"}
     classifier_config: Mapping[str, object] = {"type": "jev"}
     model_provider: InstanceOf[ModelProvider[NameForm]] = Field(
         default_factory=NameFormProvider
@@ -65,7 +65,7 @@ class NameChecker(FileChecker):
     name_finder: NameFinder = Field(default_factory=NameFinder)
     dictionary: WordNetIndex = Field(default_factory=WordNetIndex)
 
-    async def check(self, files: tuple[SourceFile, ...]) -> str:
+    async def check(self, files: Iterable[SourceFile]) -> str:
         reports = tuple(
             report for file in files for report in self.name_finder.find_reports(file)
         )

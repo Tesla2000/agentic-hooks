@@ -1,8 +1,9 @@
 """Builders for the hook payloads the tests feed to hooks."""
 
 from pathlib import Path
+from typing import Literal
 
-from claude_code_payloads import HookPayload
+from claude_code_payloads import Effort, HookPayload
 from claude_code_payloads.ask_user_question import AskUserQuestionPayload
 from claude_code_payloads.edit import EditPayload
 from claude_code_payloads.multi_edit import MultiEditPayload
@@ -10,48 +11,50 @@ from claude_code_payloads.notebook_edit import NotebookEditPayload
 from claude_code_payloads.notification import NotificationPayload
 from claude_code_payloads.prompt import PromptPayload
 from claude_code_payloads.stop import StopPayload
+from claude_code_payloads.stop.task import BackgroundTask, ShellTask, TaskType
 from claude_code_payloads.write import WritePayload
+from pydantic import BaseModel, ConfigDict
 
 TRANSCRIPT = "/nonexistent/transcript.jsonl"
 
 
-def _common(session_id: str, transcript: str | Path) -> dict[str, object]:
-    return {
-        "session_id": session_id,
-        "transcript_path": str(transcript),
-        "cwd": "/",
-        "prompt_id": "prompt",
-        "scratchpad_dir": "/tmp/scratch",
-    }
+class _Common(BaseModel):
+    """The fields every payload carries."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    session_id: str
+    transcript_path: str
+    cwd: str = "/"
+    prompt_id: str = "prompt"
+    scratchpad_dir: str = "/tmp/scratch"
 
 
-def _pre_tool_use(
-    tool_name: str,
-    tool_input: dict[str, object],
-    session_id: str,
-    transcript: str | Path,
-) -> dict[str, object]:
-    return {
-        **_common(session_id, transcript),
-        "hook_event_name": "PreToolUse",
-        "permission_mode": "default",
-        "tool_use_id": "tool",
-        "effort": {"level": "high"},
-        "tool_name": tool_name,
-        "tool_input": tool_input,
-    }
+class _PreToolUse(BaseModel):
+    """The fields every PreToolUse payload carries, apart from its tool."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    hook_event_name: Literal["PreToolUse"] = "PreToolUse"
+    permission_mode: str = "default"
+    tool_use_id: str = "tool"
+    effort: Effort = Effort(level="high")
+
+
+def _common(session_id: str, transcript: str | Path) -> _Common:
+    return _Common(session_id=session_id, transcript_path=str(transcript))
 
 
 def stop(
     session_id: str = "s1",
     transcript: str | Path = TRANSCRIPT,
-    background_tasks: tuple[dict[str, object], ...] = (),
+    background_tasks: tuple[BackgroundTask, ...] = (),
     last_message: str | None = None,
     stop_hook_active: bool = False,
 ) -> StopPayload:
     return StopPayload.model_validate(
         {
-            **_common(session_id, transcript),
+            **_common(session_id, transcript).model_dump(),
             "hook_event_name": "Stop",
             "permission_mode": "default",
             "stop_hook_active": stop_hook_active,
@@ -63,14 +66,14 @@ def stop(
     )
 
 
-def shell_task() -> dict[str, object]:
-    return {
-        "id": "1",
-        "status": "running",
-        "description": None,
-        "type": "shell",
-        "command": "sleep 100",
-    }
+def shell_task() -> ShellTask:
+    return ShellTask(
+        id="1",
+        status="running",
+        description=None,
+        type=TaskType.SHELL,
+        command="sleep 100",
+    )
 
 
 def prompt(
@@ -78,7 +81,7 @@ def prompt(
 ) -> PromptPayload:
     return PromptPayload.model_validate(
         {
-            **_common(session_id, transcript),
+            **_common(session_id, transcript).model_dump(),
             "hook_event_name": "UserPromptSubmit",
             "permission_mode": "default",
             "prompt": text,
@@ -90,7 +93,7 @@ def prompt(
 def notification(session_id: str = "s1") -> NotificationPayload:
     return NotificationPayload.model_validate(
         {
-            **_common(session_id, TRANSCRIPT),
+            **_common(session_id, TRANSCRIPT).model_dump(),
             "hook_event_name": "Notification",
             "message": "waiting",
             "notification_type": "idle",
@@ -105,12 +108,12 @@ def write(
     transcript: str | Path = TRANSCRIPT,
 ) -> WritePayload:
     return WritePayload.model_validate(
-        _pre_tool_use(
-            "Write",
-            {"file_path": str(path), "content": content},
-            session_id,
-            transcript,
-        )
+        {
+            **_common(session_id, transcript).model_dump(),
+            **_PreToolUse().model_dump(),
+            "tool_name": "Write",
+            "tool_input": {"file_path": str(path), "content": content},
+        }
     )
 
 
@@ -122,17 +125,17 @@ def edit(
     session_id: str = "s1",
 ) -> EditPayload:
     return EditPayload.model_validate(
-        _pre_tool_use(
-            "Edit",
-            {
+        {
+            **_common(session_id, TRANSCRIPT).model_dump(),
+            **_PreToolUse().model_dump(),
+            "tool_name": "Edit",
+            "tool_input": {
                 "file_path": str(path),
                 "old_string": old,
                 "new_string": new,
                 "replace_all": replace_all,
             },
-            session_id,
-            TRANSCRIPT,
-        )
+        }
     )
 
 
@@ -140,35 +143,35 @@ def multi_edit(
     path: str | Path, edits: tuple[tuple[str, str, bool], ...]
 ) -> MultiEditPayload:
     return MultiEditPayload.model_validate(
-        _pre_tool_use(
-            "MultiEdit",
-            {
+        {
+            **_common("s1", TRANSCRIPT).model_dump(),
+            **_PreToolUse().model_dump(),
+            "tool_name": "MultiEdit",
+            "tool_input": {
                 "file_path": str(path),
                 "edits": [
                     {"old_string": old, "new_string": new, "replace_all": every}
                     for old, new, every in edits
                 ],
             },
-            "s1",
-            TRANSCRIPT,
-        )
+        }
     )
 
 
 def notebook_edit(path: str | Path) -> NotebookEditPayload:
     return NotebookEditPayload.model_validate(
-        _pre_tool_use(
-            "NotebookEdit",
-            {
+        {
+            **_common("s1", TRANSCRIPT).model_dump(),
+            **_PreToolUse().model_dump(),
+            "tool_name": "NotebookEdit",
+            "tool_input": {
                 "notebook_path": str(path),
                 "new_source": "x = 1",
                 "cell_id": None,
                 "cell_type": None,
                 "edit_mode": None,
             },
-            "s1",
-            TRANSCRIPT,
-        )
+        }
     )
 
 
@@ -176,9 +179,11 @@ def ask_user_question(
     question: str, label: str, session_id: str = "s1"
 ) -> AskUserQuestionPayload:
     return AskUserQuestionPayload.model_validate(
-        _pre_tool_use(
-            "AskUserQuestion",
-            {
+        {
+            **_common(session_id, TRANSCRIPT).model_dump(),
+            **_PreToolUse().model_dump(),
+            "tool_name": "AskUserQuestion",
+            "tool_input": {
                 "questions": [
                     {
                         "question": question,
@@ -188,9 +193,7 @@ def ask_user_question(
                     }
                 ]
             },
-            session_id,
-            TRANSCRIPT,
-        )
+        }
     )
 
 

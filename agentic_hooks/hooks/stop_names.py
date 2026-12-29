@@ -13,7 +13,7 @@ from agentic_hooks.hooks.stop_gate import StopCheckpoint
 
 
 class StopNameHook(StopCheckpoint):
-    cache: Mapping[str, object] = {"type": "sqlite"}
+    cache: Mapping[str, object] = {"type": "postgres"}
     classifier: Mapping[str, object] = {"type": "jev"}
     checker: FileChecker = Field(
         default_factory=lambda data: NameChecker(
@@ -34,9 +34,9 @@ class StopNameHook(StopCheckpoint):
         files = tuple(
             SourceFile(label=path, source=source)
             for path in self.changed_files.list_names(project)
-            if (source := self.changed_files.source(project, path)) is not None
+            if (source := self.changed_files.read_source(project, path)) is not None
         )
         message = await self.checker.check(files)
         if message:
-            return self._block(payload.session_id, message)
+            return self._refuse_stop(payload.session_id, message)
         return self._pass_gate(payload.session_id)

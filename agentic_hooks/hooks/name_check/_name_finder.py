@@ -39,6 +39,7 @@ class NameFinder(BaseModel):
     fixed_names: frozenset[str] = frozenset(
         {
             "cli_cmd",
+            "cursor",
             "model_computed_fields",
             "model_config",
             "model_construct",
@@ -78,7 +79,7 @@ class NameFinder(BaseModel):
         found: dict[tuple[NameKind, str], int] = {}
         for child in node.body:
             kind = self._classify_child(child)
-            name = self._name(child)
+            name = self._read_name(child)
             if (
                 kind is not None
                 and name
@@ -119,7 +120,7 @@ class NameFinder(BaseModel):
             return NameKind.attribute
         return NameKind.method
 
-    def _name(self, child: ast.stmt) -> str:
+    def _read_name(self, child: ast.stmt) -> str:
         match child:
             case ast.AnnAssign(target=ast.Name(id=raw)):
                 pass

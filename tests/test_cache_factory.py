@@ -9,6 +9,7 @@ from agentic_hooks.classifier.cache.factory import CacheFactory
 from agentic_hooks.classifier.cache.mysql import MysqlCache
 from agentic_hooks.classifier.cache.sqlite import SqliteCache
 from agentic_hooks.classifier.model_provider import ModelProvider
+from tests.fakes import FactoryConfig
 
 
 class _Value(BaseModel):
@@ -20,9 +21,13 @@ class _Provider(ModelProvider[_Value]):
         return _Value
 
 
-def _create(config: dict[str, object]) -> BaseModel:
+def _create(config: FactoryConfig) -> BaseModel:
     return CacheFactory().create_cache(
-        {**config, "model_provider": _Provider(), "namespace": "q"}
+        {
+            **config.model_dump(exclude_none=True),
+            "model_provider": _Provider(),
+            "namespace": "q",
+        }
     )
 
 
@@ -34,7 +39,9 @@ def _without(monkeypatch: pytest.MonkeyPatch, package: str) -> None:
 
 
 def test_a_sqlite_cache_takes_its_arguments_from_the_config(tmp_path: Path) -> None:
-    config = {"type": "sqlite", "connector": {"path": str(tmp_path / "c.sqlite3")}}
+    config = FactoryConfig(
+        type="sqlite", connector={"path": str(tmp_path / "c.sqlite3")}
+    )
     cache = _create(config)
     assert isinstance(cache, SqliteCache)
     assert cache.namespace == "q"
@@ -42,14 +49,14 @@ def test_a_sqlite_cache_takes_its_arguments_from_the_config(tmp_path: Path) -> N
 
 
 def test_a_sqlite_cache_needs_no_arguments() -> None:
-    assert isinstance(_create({"type": "sqlite"}), SqliteCache)
+    assert isinstance(_create(FactoryConfig(type="sqlite")), SqliteCache)
 
 
 def test_a_mysql_cache_takes_its_arguments_from_the_config() -> None:
-    config = {
-        "type": "mysql",
-        "connector": {"host": "db.example", "port": 3307, "database": "cache"},
-    }
+    config = FactoryConfig(
+        type="mysql",
+        connector={"host": "db.example", "port": 3307, "database": "cache"},
+    )
     cache = _create(config)
     assert isinstance(cache, MysqlCache)
     assert cache.namespace == "q"
@@ -64,7 +71,7 @@ def test_a_mysql_cache_without_arguments_reads_the_environment(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("MYSQL_HOST", "env-host")
-    cache = _create({"type": "mysql"})
+    cache = _create(FactoryConfig(type="mysql"))
     assert isinstance(cache, MysqlCache)
     assert cache.connector.host == "env-host"
 
@@ -72,7 +79,7 @@ def test_a_mysql_cache_without_arguments_reads_the_environment(
 def test_arguments_win_over_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MYSQL_HOST", "env-host")
     monkeypatch.setenv("MYSQL_PORT", "3308")
-    config = {"type": "mysql", "connector": {"host": "arg-host"}}
+    config = FactoryConfig(type="mysql", connector={"host": "arg-host"})
     cache = _create(config)
     assert isinstance(cache, MysqlCache)
     assert (cache.connector.host, cache.connector.port) == ("arg-host", 3308)
@@ -80,17 +87,17 @@ def test_arguments_win_over_the_environment(monkeypatch: pytest.MonkeyPatch) -> 
 
 def test_a_config_without_a_type_is_rejected() -> None:
     with pytest.raises(ValueError, match="type is required"):
-        _create({})
+        _create(FactoryConfig())
 
 
 def test_an_unknown_type_is_rejected() -> None:
     with pytest.raises(ValueError, match="redis"):
-        _create({"type": "redis"})
+        _create(FactoryConfig(type="redis"))
 
 
 def test_an_argument_the_cache_does_not_have_is_rejected() -> None:
     with pytest.raises(ValidationError, match="hots"):
-        _create({"type": "sqlite", "hots": "x"})
+        _create(FactoryConfig(type="sqlite", hots="x"))
 
 
 def test_every_installed_cache_is_available() -> None:
@@ -113,14 +120,14 @@ def test_asking_for_a_cache_whose_package_is_missing_lists_what_can_be_built(
 ) -> None:
     _without(monkeypatch, "aiomysql")
     with pytest.raises(ValueError, match="mysql needs the aiomysql package.*sqlite"):
-        _create({"type": "mysql"})
+        _create(FactoryConfig(type="mysql"))
 
 
 def test_a_missing_package_does_not_stop_the_other_cache(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _without(monkeypatch, "aiomysql")
-    assert isinstance(_create({"type": "sqlite"}), SqliteCache)
+    assert isinstance(_create(FactoryConfig(type="sqlite")), SqliteCache)
 
 
 def test_the_factory_is_generic_around_the_model_type() -> None:

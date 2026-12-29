@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 source_path="${1:?usage: set_verdict.sh <file path relative to repo root>}"
 # Every verdict is 0: the file has no problem for the check.
-uv run --project .claude/shared/hooks python -m agentic_hooks.classifier.cache.sqlite \
+uv run --project .claude/shared/hooks python -m agentic_hooks.classifier.cache.postgres \
   --model-provider agentic_hooks.hooks.dto_method_check.FileCriteria \
   --namespace FileCriteria \
   --source "$(cat "$source_path")" \

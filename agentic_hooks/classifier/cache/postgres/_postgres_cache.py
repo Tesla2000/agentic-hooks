@@ -1,13 +1,16 @@
 import hashlib
 import os
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal
 
 import psycopg
-from pydantic import BaseModel, ConfigDict, Field, InstanceOf, field_validator
+from pydantic import BaseModel, ConfigDict, Field, InstanceOf
 
 from agentic_hooks.classifier._source_file import SourceFile
 from agentic_hooks.classifier.cache._cache import Cache
 from agentic_hooks.classifier.cache._cache_failure import CacheFailure
+from agentic_hooks.classifier.cache._cache_type import CacheType
 from agentic_hooks.classifier.cache._source_normalizer import SourceNormalizer
 from agentic_hooks.classifier.cache.postgres._postgres_connector import (
     PostgresConnector,
@@ -46,6 +49,7 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    kind: Literal[CacheType.POSTGRES] = Field(default=CacheType.POSTGRES, alias="type")
     namespace: str
     connector: PostgresConnector = Field(default_factory=PostgresConnector)
     normalizer: SourceNormalizer = Field(default_factory=SourceNormalizer)
@@ -63,14 +67,8 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
         )
     )
 
-    @field_validator("connector", mode="before")
-    @classmethod
-    def _from_arguments(cls, value: object) -> object:
-        """Arguments become a connector that also reads the ``POSTGRES_`` variables."""
-        return PostgresConnector(**value) if isinstance(value, dict) else value
-
     async def get_all(
-        self, files: tuple[SourceFile, ...]
+        self, files: Sequence[SourceFile]
     ) -> tuple[Value | None, ...] | CacheFailure:
         """Connects only for the files the local copy lacks."""
         copied = await self.local_copy.get_all(files)
@@ -116,7 +114,7 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
         return None if row is None else str(row[0])
 
     async def _read_all(
-        self, files: tuple[SourceFile, ...]
+        self, files: Sequence[SourceFile]
     ) -> tuple[str | None, ...] | CacheFailure:
         """One connection and one query for however many files."""
         if len(files) == 1:

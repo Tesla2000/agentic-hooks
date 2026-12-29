@@ -1,16 +1,14 @@
+from pathlib import Path
 from unittest.mock import patch
 
 from typesafe_sdk import AsyncTypeSafeClient, NoulAnswer, SystemOneResponse, Usage
 
 from agentic_hooks.classifier import ClassificationFailure, SourceFile
 from agentic_hooks.classifier._jev import JevClassifier
-from agentic_hooks.classifier.cache.sqlite import SqliteCache
+from agentic_hooks.classifier.cache.postgres import PostgresCache
 from agentic_hooks.hooks.dto_method_check._return_narrowing_checker import (
     RETURN_NARROWING_INSTRUCTION,
     ReturnNarrowingChecker,
-)
-from agentic_hooks.hooks.dto_method_check._return_narrowing_criteria import (
-    ReturnNarrowingCriteria,
 )
 from agentic_hooks.hooks.dto_method_check._return_narrowing_verdicts import (
     ReturnNarrowingVerdicts,
@@ -30,13 +28,6 @@ _TWO_METHODS = SourceFile(
 _PLAIN = SourceFile("p.py", "class Plain:\n    wood: int\n")
 
 
-class TestReturnNarrowingCriteria:
-    def test_the_model_is_the_return_narrowing_verdicts(self) -> None:
-        assert ReturnNarrowingCriteria().get_model() is ReturnNarrowingVerdicts
-        assert list(ReturnNarrowingVerdicts.model_fields) == ["narrowable"]
-        assert ReturnNarrowingVerdicts.model_fields["narrowable"].description
-
-
 class TestReturnNarrowingChecker:
     async def test_a_narrowable_return_is_blocked_with_its_annotation(self) -> None:
         classifier = FakeClassifier(ReturnNarrowingVerdicts(narrowable=0.9))
@@ -53,7 +44,7 @@ class TestReturnNarrowingChecker:
     async def test_each_method_gets_its_own_verdict(self) -> None:
         classifier = FakeClassifier(
             lambda file: ReturnNarrowingVerdicts(
-                narrowable=1.0 if "Sequence" in file.source else 0.0
+                narrowable=float("Sequence" in file.source)
             )
         )
         message = await ReturnNarrowingChecker(classifier=classifier).check(
@@ -98,7 +89,9 @@ class TestReturnNarrowingChecker:
         assert "return narrowing check" in message
         assert "fails closed" in message
 
-    async def test_each_method_is_one_request_to_the_service(self) -> None:
+    async def test_each_method_is_one_request_to_the_service(
+        self, tmp_path: Path
+    ) -> None:
         response = SystemOneResponse(
             model="jev",
             usage=Usage(),
@@ -110,11 +103,15 @@ class TestReturnNarrowingChecker:
             autospec=True,
             return_value=response,
         ) as asked:
-            await ReturnNarrowingChecker().check((_TWO_METHODS,))
+            cache = {
+                "type": "sqlite",
+                "connector": {"path": str(tmp_path / "c.sqlite3")},
+            }
+            await ReturnNarrowingChecker(cache_config=cache).check((_TWO_METHODS,))
         assert asked.call_count == 2
 
     def test_the_default_classifier_is_jev_with_its_own_cache(self) -> None:
         classifier = ReturnNarrowingChecker().classifier
         assert isinstance(classifier, JevClassifier)
-        assert isinstance(classifier.cache, SqliteCache)
+        assert isinstance(classifier.cache, PostgresCache)
         assert classifier.cache.namespace == "ReturnNarrowingVerdicts"

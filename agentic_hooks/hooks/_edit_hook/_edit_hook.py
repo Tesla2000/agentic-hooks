@@ -11,6 +11,7 @@ from agentic_hooks.hooks._edit_preview import AnyEditPayload, EditPreview
 from agentic_hooks.hooks._hook import Hook
 from agentic_hooks.hooks._source_reader import SourceReader
 
+from ._edit_exclusion_matcher import EditExclusionMatcher
 from ._edit_exclusions import EditExclusions
 
 
@@ -25,6 +26,9 @@ class EditHook(Hook, ABC):
 
     suffixes: tuple[str, ...] = (".py",)
     exclusions: EditExclusions = Field(default_factory=EditExclusions)
+    exclusion_matcher: EditExclusionMatcher = Field(
+        default_factory=EditExclusionMatcher
+    )
     reader: SourceReader = Field(default_factory=SourceReader)
 
     async def _run(
@@ -32,16 +36,18 @@ class EditHook(Hook, ABC):
     ) -> Literal[ClaudeExitCode.SUCCESS, ClaudeExitCode.BLOCKING_ERROR]:
         if not isinstance(payload, AnyEditPayload):
             return ClaudeExitCode.SUCCESS
-        message = await self._message(payload)
+        message = await self._find_message(payload)
         if message:
             sys.stderr.write(message)
             return ClaudeExitCode.BLOCKING_ERROR
         return ClaudeExitCode.SUCCESS
 
-    async def _message(self, payload: AnyEditPayload) -> str:
+    async def _find_message(self, payload: AnyEditPayload) -> str:
         preview = EditPreview(payload=payload)
         path = preview.path
-        if path.suffix not in self.suffixes or self.exclusions.is_excluded(path):
+        if path.suffix not in self.suffixes or self.exclusion_matcher.is_excluded(
+            self.exclusions, path
+        ):
             return ""
         return await self._check(
             path, preview.build_resulting_source(self.reader.read(path))

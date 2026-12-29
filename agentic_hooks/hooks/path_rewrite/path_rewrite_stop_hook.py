@@ -2,6 +2,7 @@
 
 import json
 import sys
+from collections.abc import Iterable
 
 from claude_code_payloads import HookPayload
 from claude_code_payloads.stop import StopPayload
@@ -37,7 +38,7 @@ class PathRewriteStopHook(Hook):
         return ClaudeExitCode.BLOCKING_ERROR
 
     @staticmethod
-    def _restate(replacements: tuple[PathReplacement, ...]) -> str:
+    def _restate(replacements: Iterable[PathReplacement]) -> str:
         lines = "".join(f"  {r.container} -> {r.replacement}\n" for r in replacements)
         return (
             "Your last message shows container paths that do not exist on the "
@@ -46,7 +47,7 @@ class PathRewriteStopHook(Hook):
         )
 
     @staticmethod
-    def _warn_remaining(replacements: tuple[PathReplacement, ...]) -> str:
+    def _warn_remaining(replacements: Iterable[PathReplacement]) -> str:
         paths = ", ".join(r.container for r in replacements)
         return (
             "Container paths remain in the last message and the user will see "

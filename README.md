@@ -58,7 +58,7 @@ The plugin installs the `typesafe` and `postgres` extras. A classifier or cache 
 | `mysql` | `aiomysql` | cache `mysql` |
 | `postgres` | `psycopg` | cache `postgres` (set `"type": "postgres"`) |
 
-`sqlite` (cache, default without `POSTGRES_URL`) uses the standard library and needs no extra.
+`sqlite` (cache) uses the standard library and needs no extra. The cache default is `postgres`, which needs `POSTGRES_URL` and the `postgres` extra.
 
 ## Hooks
 
@@ -90,7 +90,7 @@ Classifiers and caches. The DTO, name and branded-action hooks ask a classifier 
 
 - `classifier`: `{"type": "jev"}` (default, TypeSafe `system_one`, reads `TYPESAFE_API_KEY`). This is separate from the `cache` below, which stores the verdicts.
 - `classifier`: `{"type": "luna", "model": "gpt-6-luna", "api_key": ..., "base_url": ..., "prompt_cache_key": ...}`, OpenAI's Decisions API. Each verdict is one predicate question and its answer is that verdict's probability from 0 to 1, read by name. A refusal, a missing answer or an answer that is not a predicate fails the check closed. `api_key` falls back to `OPENAI_API_KEY` and `base_url` to `OPENAI_BASE_URL`, so both can come from the environment. `prompt_cache_key` is sent only when set.
-- `cache`: `{"type": "postgres", "connector": {...}}` (the connector reads `POSTGRES_URL` and `POSTGRES_CONNECT_TIMEOUT`, and every value it reads or writes is also kept in `$CLAUDE_PROJECT_DIR/.claude/cache/postgres_copy.sqlite3`. A value found in that copy is used without connecting, so a change made from another machine is not seen until the file is deleted. An unreachable database blocks a check that needs a value the copy does not hold), `{"type": "sqlite"}` (the default, `$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`; set `connector.path` to change it), or `{"type": "mysql", "connector": {...}}`. The MySQL connector reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` and `MYSQL_CONNECT_TIMEOUT` when the config does not set them, and the database must exist.
+- `cache`: `{"type": "postgres", "connector": {...}}`, the default (the connector reads `POSTGRES_URL` and `POSTGRES_CONNECT_TIMEOUT`, and every value it reads or writes is also kept in `$CLAUDE_PROJECT_DIR/.claude/cache/postgres_copy.sqlite3`. A value found in that copy is used without connecting, so a change made from another machine is not seen until the file is deleted. An unreachable database blocks a check that needs a value the copy does not hold), `{"type": "sqlite"}` (`$CLAUDE_PROJECT_DIR/.claude/cache/dto_checks.sqlite3`; set `connector.path` to change it), or `{"type": "mysql", "connector": {...}}`. The MySQL connector reads `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` and `MYSQL_CONNECT_TIMEOUT` when the config does not set them, and the database must exist.
 
 A cache entry is found by the normalized source (formatting and comments removed) and the name of the check, such as `FileCriteria`. The prompt, the classifier and its model are not part of it, so changing any of them returns the old answers until the stored ones are removed or you use another database.
 
@@ -149,7 +149,7 @@ PreToolUse on edits, for `.py` files outside `tests/`. It passes the source the 
 PreToolUse on edits. It checks the edited file with the DTO method check (see [Code-shape checks](#code-shape-checks)) and blocks the edit when there is a finding. It takes `classifier` and `cache` keys.
 
 ```json
-{"type": "pre_edit_dto_hook", "classifier": {"type": "jev"}, "cache": {"type": "sqlite"}}
+{"type": "pre_edit_dto_hook", "classifier": {"type": "jev"}, "cache": {"type": "postgres"}}
 ```
 
 ### pre_edit_name_hook
@@ -197,7 +197,7 @@ Stop gate for implementation sessions only. It runs `uv run pytest tests/unit -q
 Stop gate. It runs the DTO check on every changed Python file, with one classifier request per file that has something to check. A file with a finding blocks the stop. A missing API key, an API error or an invalid answer blocks as well, so the check fails closed. It takes `classifier` and `cache` keys.
 
 ```json
-{"type": "stop_dto_hook", "classifier": {"type": "jev"}, "cache": {"type": "sqlite"}}
+{"type": "stop_dto_hook", "classifier": {"type": "jev"}, "cache": {"type": "postgres"}}
 ```
 
 ### stop_branded_actions_hook
@@ -213,7 +213,7 @@ Stop gate. It reviews the action classes (classes that define `can_be_performed`
 Stop gate. It runs what `stop_dto_hook` and `stop_branded_actions_hook` run, one check after another, so each file is one classifier request. Its findings share one retry count. The shipped `stop.json` uses it instead of the two separate gates, which stay available on their own. It takes `classifier` and `cache` keys.
 
 ```json
-{"type": "stop_file_checks_hook", "classifier": {"type": "jev"}, "cache": {"type": "sqlite"}}
+{"type": "stop_file_checks_hook", "classifier": {"type": "jev"}, "cache": {"type": "postgres"}}
 ```
 
 ### parallel_runner_hook

@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import ClassVar
 
 from pydantic import BaseModel, Field, InstanceOf
@@ -38,7 +38,7 @@ class ClassifierFileChecker[Report, Verdicts: BaseModel](FileChecker, ABC):
     classifier_factory: InstanceOf[ClassifierFactory[Verdicts]] = Field(
         default_factory=ClassifierFactory
     )
-    cache_config: Mapping[str, object] = {"type": "sqlite"}
+    cache_config: Mapping[str, object] = {"type": "postgres"}
     classifier_config: Mapping[str, object] = {"type": "jev"}
     cache: InstanceOf[Cache[Verdicts]] = Field(
         default_factory=lambda data: data["cache_factory"].create_cache(
@@ -59,7 +59,7 @@ class ClassifierFileChecker[Report, Verdicts: BaseModel](FileChecker, ABC):
         )
     )
 
-    async def check(self, files: tuple[SourceFile, ...]) -> str:
+    async def check(self, files: Iterable[SourceFile]) -> str:
         found = tuple(
             (file, report) for file in files for report in self._find_reports(file)
         )
@@ -70,14 +70,14 @@ class ClassifierFileChecker[Report, Verdicts: BaseModel](FileChecker, ABC):
         )
         if isinstance(verdicts, ClassificationFailure):
             return self._fail(verdicts)
-        return self._message(tuple(report for _, report in found), verdicts)
+        return self._build_message(tuple(report for _, report in found), verdicts)
 
     @abstractmethod
     def _find_reports(self, file: SourceFile) -> tuple[Report, ...]: ...
 
     @abstractmethod
-    def _message(
-        self, reports: tuple[Report, ...], verdicts: tuple[Verdicts, ...]
+    def _build_message(
+        self, reports: Iterable[Report], verdicts: Iterable[Verdicts]
     ) -> str:
         """What to block, given one verdict per report. Empty when nothing."""
 

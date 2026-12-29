@@ -24,6 +24,7 @@ from agentic_hooks.hooks.factory import HookFactory
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
 from agentic_hooks.runner import HooksRunner
 from tests import payloads
+from tests.fakes import FactoryConfig
 
 _DTO_WITH_A_METHOD = "class Resources:\n    wood: int\n\n    def total(self) -> int:\n        return self.wood\n"
 
@@ -75,7 +76,10 @@ class _Greets(Hook):
 class _CacheFactory(CacheFactory[ClassVerdicts]):
     """The built-in caches, and the user's under the type ``remembering``."""
 
-    def create_cache(self, config: Mapping[str, object]) -> Cache[ClassVerdicts]:
+    def create_cache(
+        self,
+        config: Mapping[str, object],  # ignore
+    ) -> Cache[ClassVerdicts]:
         if config.get("type") != "remembering":
             return super().create_cache(config)
         arguments = {name: value for name, value in config.items() if name != "type"}
@@ -86,7 +90,8 @@ class _ClassifierFactory(ClassifierFactory[ClassVerdicts]):
     """The built-in classifiers, and the user's under the type ``convinced``."""
 
     def create_classifier(
-        self, config: Mapping[str, object]
+        self,
+        config: Mapping[str, object],  # ignore
     ) -> Classifier[ClassVerdicts]:
         if config.get("type") != "convinced":
             return super().create_classifier(config)
@@ -97,7 +102,7 @@ class _ClassifierFactory(ClassifierFactory[ClassVerdicts]):
 class _HookFactory:
     """The built-in hooks, and the user's."""
 
-    def create_hook(self, config: Mapping[str, object]) -> Hook:
+    def create_hook(self, config: Mapping[str, object]) -> Hook:  # ignore
         match config["type"]:
             case "greets":
                 return _Greets()
@@ -131,12 +136,20 @@ class _Runner(HooksRunner):
 
 
 def _run(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, hooks: list[dict[str, object]]
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    hooks: list[FactoryConfig],
 ) -> int | str | None:
     payload = payloads.write(tmp_path / "m.py", _DTO_WITH_A_METHOD)
     monkeypatch.setattr(sys, "stdin", io.StringIO(payload.model_dump_json()))
     with pytest.raises(SystemExit) as exit_info:
-        CliApp.run(_Runner, cli_args=["--hooks", json.dumps(hooks)])
+        CliApp.run(
+            _Runner,
+            cli_args=[
+                "--hooks",
+                json.dumps([hook.model_dump(exclude_none=True) for hook in hooks]),
+            ],
+        )
     return exit_info.value.code
 
 
@@ -145,7 +158,10 @@ def test_a_user_hook_runs_beside_the_built_in_ones(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    hooks: list[dict[str, object]] = [{"type": "greets"}, {"type": "context_hook"}]
+    hooks: list[FactoryConfig] = [
+        FactoryConfig(type="greets"),
+        FactoryConfig(type="context_hook"),
+    ]
     assert _run(monkeypatch, tmp_path, hooks) == ClaudeExitCode.SUCCESS
     assert capsys.readouterr().out == "hello:s1\n"
 
@@ -155,9 +171,9 @@ def test_a_user_cache_and_classifier_can_be_injected_into_a_built_in_hook(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    hooks: list[dict[str, object]] = [
-        {"type": "greets"},
-        {"type": "dto_hook_with_instances"},
+    hooks: list[FactoryConfig] = [
+        FactoryConfig(type="greets"),
+        FactoryConfig(type="dto_hook_with_instances"),
     ]
     assert _run(monkeypatch, tmp_path, hooks) == ClaudeExitCode.BLOCKING_ERROR
     captured = capsys.readouterr()
@@ -172,12 +188,12 @@ def test_a_user_cache_and_classifier_can_be_chosen_by_the_hook_config(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    hooks: list[dict[str, object]] = [
-        {
-            "type": "dto_hook_with_types",
-            "classifier": {"type": "convinced"},
-            "cache": {"type": "remembering"},
-        }
+    hooks: list[FactoryConfig] = [
+        FactoryConfig(
+            type="dto_hook_with_types",
+            classifier={"type": "convinced"},
+            cache={"type": "remembering"},
+        )
     ]
     assert _run(monkeypatch, tmp_path, hooks) == ClaudeExitCode.BLOCKING_ERROR
     assert "Resources" in capsys.readouterr().err
@@ -189,12 +205,12 @@ def test_a_user_cache_and_classifier_can_be_chosen_by_the_hook_config(
 def test_the_user_cache_answers_the_next_run(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    hooks: list[dict[str, object]] = [
-        {
-            "type": "dto_hook_with_types",
-            "classifier": {"type": "convinced"},
-            "cache": {"type": "remembering"},
-        }
+    hooks: list[FactoryConfig] = [
+        FactoryConfig(
+            type="dto_hook_with_types",
+            classifier={"type": "convinced"},
+            cache={"type": "remembering"},
+        )
     ]
     _run(monkeypatch, tmp_path, hooks)
     _run(monkeypatch, tmp_path, hooks)
@@ -204,12 +220,12 @@ def test_the_user_cache_answers_the_next_run(
 def test_the_built_in_types_still_work_through_the_user_factories(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    hooks: list[dict[str, object]] = [
-        {
-            "type": "dto_hook_with_types",
-            "classifier": {"type": "convinced"},
-            "cache": {"type": "sqlite", "connector": {"path": str(tmp_path / "c.db")}},
-        }
+    hooks: list[FactoryConfig] = [
+        FactoryConfig(
+            type="dto_hook_with_types",
+            classifier={"type": "convinced"},
+            cache={"type": "sqlite", "connector": {"path": str(tmp_path / "c.db")}},
+        )
     ]
     assert _run(monkeypatch, tmp_path, hooks) == ClaudeExitCode.BLOCKING_ERROR
     assert (tmp_path / "c.db").is_file()

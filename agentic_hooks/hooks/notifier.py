@@ -62,16 +62,18 @@ class Notifier(Hook):
 
     def _render_samples(self) -> bytes:
         samples = [
-            sample for freq, gap in self.score for sample in self._note(freq, gap)
+            sample
+            for freq, gap in self.score
+            for sample in self._render_note(freq, gap)
         ]
         return struct.pack(f"<{len(samples)}h", *samples)
 
-    def _note(self, freq: float, gap: float) -> list[int]:
+    def _render_note(self, freq: float, gap: float) -> list[int]:
         note_dur = gap * self.note_share
         rest = [0] * int(self.rate * (gap - note_dur))
-        return self._tone(freq, note_dur) + rest
+        return self._render_tone(freq, note_dur) + rest
 
-    def _tone(self, freq: float, dur: float) -> list[int]:
+    def _render_tone(self, freq: float, dur: float) -> list[int]:
         n = int(self.rate * dur)
         return [
             int(

@@ -14,7 +14,7 @@ from agentic_hooks.hooks.dto_method_check import CheckSuite, FileChecker
 
 
 class PreEditDtoHook(EditHook):
-    cache: Mapping[str, object] = {"type": "sqlite"}
+    cache: Mapping[str, object] = {"type": "postgres"}
     classifier: Mapping[str, object] = {"type": "jev"}
     checker: FileChecker = Field(
         default_factory=lambda data: CheckSuite(

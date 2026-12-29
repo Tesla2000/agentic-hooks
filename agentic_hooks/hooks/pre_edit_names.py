@@ -10,7 +10,7 @@ from agentic_hooks.hooks.name_check import NameChecker
 
 
 class PreEditNameHook(EditHook):
-    cache: Mapping[str, object] = {"type": "sqlite"}
+    cache: Mapping[str, object] = {"type": "postgres"}
     classifier: Mapping[str, object] = {"type": "jev"}
     checker: FileChecker = Field(
         default_factory=lambda data: NameChecker(

@@ -17,7 +17,7 @@ from agentic_hooks.hooks.stop_gate import StopCheckpoint
 
 
 class DtoStopHook(StopCheckpoint):
-    cache: Mapping[str, object] = {"type": "sqlite"}
+    cache: Mapping[str, object] = {"type": "postgres"}
     classifier: Mapping[str, object] = {"type": "jev"}
     checker: FileChecker = Field(
         default_factory=lambda data: CheckSuite(
@@ -37,7 +37,7 @@ class DtoStopHook(StopCheckpoint):
         request = payload
         messages = await self._gather_messages()
         if messages:
-            return self._block(request.session_id, messages)
+            return self._refuse_stop(request.session_id, messages)
         return self._pass_gate(request.session_id)
 
     async def _gather_messages(self) -> str:
@@ -45,6 +45,6 @@ class DtoStopHook(StopCheckpoint):
         files = tuple(
             SourceFile(label=path, source=source)
             for path in self.changed_files.list_names(project)
-            if (source := self.changed_files.source(project, path)) is not None
+            if (source := self.changed_files.read_source(project, path)) is not None
         )
         return await self.checker.check(files)

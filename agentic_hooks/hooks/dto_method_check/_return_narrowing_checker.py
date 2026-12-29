@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from typing import ClassVar
 
 from pydantic import Field, InstanceOf
@@ -47,10 +48,10 @@ class ReturnNarrowingChecker(
     def _find_reports(self, file: SourceFile) -> tuple[ReturnNarrowingReport, ...]:
         return self.return_narrowing_finder.find_reports(file)
 
-    def _message(
+    def _build_message(
         self,
-        reports: tuple[ReturnNarrowingReport, ...],
-        verdicts: tuple[ReturnNarrowingVerdicts, ...],
+        reports: Iterable[ReturnNarrowingReport],
+        verdicts: Iterable[ReturnNarrowingVerdicts],
     ) -> str:
         offenders = tuple(
             report

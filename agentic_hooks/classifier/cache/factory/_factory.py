@@ -13,7 +13,7 @@ from ._is_type_validator import IsTypeValidator
 class _IsTypeValidator(Protocol):
     type_field_name: str
 
-    def validate_is_type(self, config: Mapping[str, object]) -> object: ...
+    def validate_is_type(self, config: Mapping[str, object]) -> object: ...  # ignore
 
 
 class CacheFactory[Value: BaseModel](BaseModel):
@@ -27,26 +27,31 @@ class CacheFactory[Value: BaseModel](BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
     is_type_validator: InstanceOf[_IsTypeValidator] = IsTypeValidator()
 
-    def create_cache(self, config: Mapping[str, object]) -> Cache[Value]:
+    def create_cache(
+        self,
+        config: Mapping[str, object],  # ignore
+    ) -> Cache[Value]:
         type_ = self._pick_installed_type(config)
-        arguments = self._extract_arguments(config)
         match type_:
             case CacheType.SQLITE:
                 from agentic_hooks.classifier.cache import sqlite  # ignore
 
-                return sqlite.SqliteCache.model_validate(arguments)
+                return sqlite.SqliteCache.model_validate(config)
             case CacheType.MYSQL:
                 from agentic_hooks.classifier.cache import mysql  # ignore
 
-                return mysql.MysqlCache.model_validate(arguments)
+                return mysql.MysqlCache.model_validate(config)
             case CacheType.POSTGRES:
                 from agentic_hooks.classifier.cache import postgres  # ignore
 
-                return postgres.PostgresCache.model_validate(arguments)
+                return postgres.PostgresCache.model_validate(config)
             case _:
                 assert_never(type_)
 
-    def _pick_installed_type(self, config: Mapping[str, object]) -> CacheType:
+    def _pick_installed_type(
+        self,
+        config: Mapping[str, object],  # ignore
+    ) -> CacheType:
         type_ = CacheType(self.is_type_validator.validate_is_type(config))
         if type_ not in CacheType.list_installed():
             options = ", ".join(option.value for option in CacheType.list_installed())
@@ -55,10 +60,3 @@ class CacheFactory[Value: BaseModel](BaseModel):
                 f"not installed; available: {options}"
             )
         return type_
-
-    def _extract_arguments(self, config: Mapping[str, object]) -> dict[str, object]:
-        return {
-            name: value
-            for name, value in config.items()
-            if name != self.is_type_validator.type_field_name
-        }

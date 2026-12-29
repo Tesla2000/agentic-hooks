@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Literal
 
@@ -34,10 +35,10 @@ class ContextHook(Hook):
     def _emit(self, prompt: str) -> None:
         mappings = self.path_mapper.find_mappings(prompt, self.root)
         if mappings:
-            sys.stdout.write(self._output(mappings))
+            sys.stdout.write(self._render_output(mappings))
 
     @staticmethod
-    def _output(mappings: tuple[PathMapping, ...]) -> str:
+    def _render_output(mappings: Iterable[PathMapping]) -> str:
         pairs = "; ".join(f"{m.host} -> {m.container}" for m in mappings)
         return json.dumps(
             {

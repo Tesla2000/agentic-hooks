@@ -6,6 +6,9 @@ import pytest
 from agentic_hooks import ClaudeExitCode
 from agentic_hooks.hooks.out_of_scope_edits_preventer import OutOfScopeEditsPreventer
 from agentic_hooks.hooks.out_of_scope_edits_preventer._role_rule import RoleRule
+from agentic_hooks.hooks.out_of_scope_edits_preventer._role_rule_matcher import (
+    RoleRuleMatcher,
+)
 from tests import payloads
 
 
@@ -34,7 +37,7 @@ def test_rule_blocks_by_prefix(
     only_inside: bool, parts: tuple[str, ...], blocked: bool
 ) -> None:
     rule = RoleRule(role="r", prefix=("tests",), only_inside=only_inside, message="m")
-    assert rule.is_blocking(parts) is blocked
+    assert RoleRuleMatcher().is_blocking(rule, parts) is blocked
 
 
 @pytest.mark.parametrize(

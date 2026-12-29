@@ -25,7 +25,14 @@ def _with_unit_tests(tmp_path: Path) -> None:
 def test_names_and_command() -> None:
     assert UnitTestGate.identifier == "unit-tests"
     assert UnitTestGate.title == "Unit tests"
-    assert UnitTestGate().command == ("uv", "run", "pytest", "tests/unit", "-q", "-x")
+    assert UnitTestGate().invocation == (
+        "uv",
+        "run",
+        "pytest",
+        "tests/unit",
+        "-q",
+        "-x",
+    )
 
 
 async def test_implementation_sessions_run_the_unit_tests(tmp_path: Path) -> None:

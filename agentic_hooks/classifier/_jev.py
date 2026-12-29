@@ -1,4 +1,6 @@
-from pydantic import BaseModel, ConfigDict, PrivateAttr, ValidationError
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError
 from typesafe_sdk import (
     AsyncTypeSafeClient,
     Noul,
@@ -7,6 +9,7 @@ from typesafe_sdk import (
 )
 
 from agentic_hooks.classifier._classification_failure import ClassificationFailure
+from agentic_hooks.classifier._classifier_type import ClassifierType
 from agentic_hooks.classifier._source_file import SourceFile
 
 from ._classifier import Classifier
@@ -22,6 +25,7 @@ class JevClassifier[Verdicts: BaseModel](Classifier[Verdicts]):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    kind: Literal[ClassifierType.JEV] = Field(default=ClassifierType.JEV, alias="type")
     model: str = "jev-1.13.0"
     _client: AsyncTypeSafeClient | None = PrivateAttr(default=None)
 

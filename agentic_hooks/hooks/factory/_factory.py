@@ -32,14 +32,14 @@ from ._is_type_validator import IsTypeValidator
 class _IsTypeValidator(Protocol):
     type_field_name: str
 
-    def validate_is_type(self, config: Mapping[str, object]) -> object: ...
+    def validate_is_type(self, config: Mapping[str, object]) -> object: ...  # ignore
 
 
 class HookFactory(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
     is_type_validator: InstanceOf[_IsTypeValidator] = IsTypeValidator()
 
-    def create_hook(self, config: Mapping[str, object]) -> Hook:
+    def create_hook(self, config: Mapping[str, object]) -> Hook:  # ignore
         type_ = HookType(str(self.is_type_validator.validate_is_type(config)))
         match type_:
             case HookType.OUT_OF_SCOPE_EDITS_PREVENTER:
