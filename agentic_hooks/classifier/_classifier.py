@@ -1,6 +1,6 @@
 import asyncio
 from abc import ABC, abstractmethod
-from collections.abc import Iterable
+from collections.abc import Collection
 
 from pydantic import BaseModel, ConfigDict, InstanceOf, PositiveInt
 
@@ -44,7 +44,7 @@ class Classifier[Verdicts: BaseModel](BaseModel, ABC):
         return verdict
 
     async def classify_all(
-        self, files: Iterable[SourceFile], instruction: str
+        self, files: Collection[SourceFile], instruction: str
     ) -> tuple[Verdicts, ...] | ClassificationFailure:
         """One verdict per file, in order, or the first failure.
 
@@ -58,8 +58,7 @@ class Classifier[Verdicts: BaseModel](BaseModel, ABC):
             async with slots:
                 return await self._ask_and_store(file, instruction)
 
-        shared = tuple(files)
-        distinct = tuple({file.source: file for file in shared}.values())
+        distinct = tuple({file.source: file for file in files}.values())
         cached = await self.cache.get_all(distinct)
         if isinstance(cached, CacheFailure):
             return ClassificationFailure(reason=f"cache: {cached.reason}")
@@ -74,7 +73,7 @@ class Classifier[Verdicts: BaseModel](BaseModel, ABC):
             (file.source, result) for file, result in zip(missing, asked, strict=True)
         )
         verdicts: list[Verdicts] = []
-        for file in shared:
+        for file in files:
             result = by_source[file.source]
             if isinstance(result, ClassificationFailure):
                 return result
