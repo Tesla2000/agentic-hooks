@@ -13,8 +13,9 @@ class NameFinder(BaseModel):
 
     Fields and properties are attributes; other functions are methods. Dunders,
     validators and property setters and deleters are skipped because their
-    names are fixed elsewhere, as are ``model_`` names, which belong to
-    pydantic. ``cli_cmd``, the command entry point that pydantic-settings
+    names are fixed elsewhere, as are the pydantic ``BaseModel`` names such as
+    ``model_dump`` and ``model_copy``, and ``test_`` names, which belong to
+    pytest. ``cli_cmd``, the command entry point that pydantic-settings
     starts, is fixed too, and is treated as a verb without asking. Predicates
     named ``is_``, ``has_`` or ``can_`` are accepted without asking.
     """
@@ -34,8 +35,28 @@ class NameFinder(BaseModel):
             "overload",
         }
     )
-    skipped_prefixes: tuple[str, ...] = ("model_",)
-    fixed_names: frozenset[str] = frozenset({"cli_cmd"})
+    skipped_prefixes: tuple[str, ...] = ("test_",)
+    fixed_names: frozenset[str] = frozenset(
+        {
+            "cli_cmd",
+            "model_computed_fields",
+            "model_config",
+            "model_construct",
+            "model_copy",
+            "model_dump",
+            "model_dump_json",
+            "model_extra",
+            "model_fields",
+            "model_fields_set",
+            "model_json_schema",
+            "model_parametrized_name",
+            "model_post_init",
+            "model_rebuild",
+            "model_validate",
+            "model_validate_json",
+            "model_validate_strings",
+        }
+    )
     predicate_prefixes: tuple[str, ...] = ("is_", "has_", "can_")
     decorator_name: DecoratorName = Field(default_factory=DecoratorName)
 
