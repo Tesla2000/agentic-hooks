@@ -37,7 +37,7 @@ repos:
         args: [ --strict, --config-file, pyproject.toml ]
         exclude: ^(tests/|scripts/|\.claude/)
   - repo: https://github.com/Tesla2000/any-hook
-    rev: v3.34.0
+    rev: v3.36.0
     hooks:
       - id: any-hook
-        args: [--modifiers, '[{"type": "remove-f-prefix"},{"type": "open-to-path"},{"type": "any-to-object"},{"type":"pydantic-config-to-model-config"},{"type":"local-imports"},{"type":"pydantic-v1-to-v2"},{"type":"forbidden-functions","forbidden_functions":["hasattr","getattr"]},{"type":"utcnow-to-datetime-now"},{"type":"len-as-bool"},{"type":"typing-to-builtin"},{"type":"comment-detector","patterns":["type:\\s*ignore","mypy:","pragma: no cover","ruff: file-ignore"]},{"type":"too-many-public-methods-check","max_public_methods":2,"excluded_paths":["test_*.py"]}]']
+        args: [--modifiers, '[{"type": "class-var-without-default-check"},{"type": "remove-f-prefix"},{"type": "open-to-path"},{"type": "any-to-object"},{"type":"pydantic-config-to-model-config"},{"type":"local-imports"},{"type":"pydantic-v1-to-v2"},{"type":"forbidden-functions","forbidden_functions":["hasattr","getattr"]},{"type":"utcnow-to-datetime-now"},{"type":"len-as-bool"},{"type":"typing-to-builtin"},{"type":"comment-detector","patterns":["type:\\s*ignore","mypy:","pragma: no cover","ruff: file-ignore"]},{"type":"too-many-public-methods-check","max_public_methods":2,"excluded_paths":["test_*.py"]}]']

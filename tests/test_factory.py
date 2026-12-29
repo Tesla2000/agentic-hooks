@@ -16,6 +16,9 @@ from agentic_hooks.hooks.path_rewrite import (
 from agentic_hooks.hooks.pre_edit_detectors import PreEditDetectorsHook
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
 from agentic_hooks.hooks.pre_edit_names import PreEditNameHook
+from agentic_hooks.hooks.stop_class_var_without_default import (
+    ClassVarWithoutDefaultStopHook,
+)
 from agentic_hooks.hooks.stop_dto_methods import DtoStopHook
 from agentic_hooks.hooks.stop_file_checks import FileChecksStopHook
 from agentic_hooks.hooks.stop_names import StopNameHook
@@ -42,6 +45,7 @@ _EXPECTED: dict[HookType, type[Hook]] = {
     HookType.PARALLEL_RUNNER_HOOK: ParallelRunnerHook,
     HookType.PATH_REWRITE_STOP_HOOK: PathRewriteStopHook,
     HookType.ASK_USER_QUESTION_PATH_HOOK: AskUserQuestionPathHook,
+    HookType.STOP_CLASS_VAR_WITHOUT_DEFAULT_HOOK: ClassVarWithoutDefaultStopHook,
 }
 
 

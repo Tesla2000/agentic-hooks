@@ -2,6 +2,7 @@ from ._configured_classifiers import CONFIGURED_ARGUMENTS, ConfiguredClassifiers
 from ._factory_config import FactoryConfig
 from ._fake_classifier import FakeClassifier
 from ._fake_finder import FakeFinder
+from ._git_project import changed_project, git
 from ._git_repo import GitRepo
 from ._memory_cache import MemoryCache
 from ._mysql_connection import MysqlConnection
@@ -33,7 +34,9 @@ __all__ = [
     "PostgresDatabase",
     "RecordingChecker",
     "ScriptedRunner",
+    "changed_project",
     "failed",
+    "git",
     "nothing_collected",
     "ok",
     "read_one",

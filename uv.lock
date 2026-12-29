@@ -106,8 +106,8 @@ wheels = [
 
 [[package]]
 name = "claude-code-payloads"
-version = "0.1.1"
-source = { git = "https://github.com/Tesla2000/claude-code-payloads#13abadedd6c5b84b8d87382b37fb40e43ef817c8" }
+version = "0.1.3"
+source = { git = "https://github.com/Tesla2000/claude-code-payloads#b9a7744b73f102bdd5953e99a7e8ea014e0296d9" }
 dependencies = [
     { name = "pydantic" },
 ]

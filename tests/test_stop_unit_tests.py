@@ -22,9 +22,7 @@ def _with_unit_tests(tmp_path: Path) -> None:
     (tmp_path / "tests" / "unit").mkdir(parents=True)
 
 
-def test_names_and_command() -> None:
-    assert UnitTestGate.identifier == "unit-tests"
-    assert UnitTestGate.title == "Unit tests"
+def test_the_unit_test_invocation() -> None:
     assert UnitTestGate().invocation == (
         "uv",
         "run",

@@ -1,5 +1,4 @@
 from collections.abc import Iterable
-from typing import ClassVar
 
 from pydantic import Field, InstanceOf
 
@@ -20,7 +19,9 @@ from agentic_hooks.hooks.dto_method_check._method_finder import MethodFinder
 class DtoMethodChecker(ClassifierFileChecker[ClassMethodReport, ClassVerdicts]):
     """Blocks classes whose probability of being a data class reaches ``threshold``."""
 
-    title: ClassVar[str] = "DTO check"
+    @classmethod
+    def _get_title(cls) -> str:
+        return "DTO check"
 
     model_provider: InstanceOf[ModelProviderProtocol[ClassVerdicts]] = Field(
         default_factory=FileCriteria

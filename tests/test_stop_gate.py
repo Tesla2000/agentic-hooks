@@ -1,7 +1,6 @@
 import json
 import sys
 from pathlib import Path
-from typing import ClassVar
 
 import pytest
 from claude_code_payloads import HookPayload
@@ -17,9 +16,13 @@ from tests.fakes import ScriptedRunner
 class _Gate(StopCheckpoint):
     output: str = "failure output"
 
-    identifier: ClassVar[str] = "demo"
+    @classmethod
+    def _get_identifier(cls) -> str:
+        return "demo"
 
-    title: ClassVar[str] = "Demo gate"
+    @classmethod
+    def _get_title(cls) -> str:
+        return "Demo gate"
 
     async def _run(self, payload: HookPayload) -> ClaudeExitCode:
         return self._refuse_stop(payload.session_id, self.output)
@@ -155,9 +158,13 @@ class _CountingGate(StopCheckpoint):
     passes: bool = True
     runs: list[int] = Field(default_factory=list)
 
-    identifier: ClassVar[str] = "counting"
+    @classmethod
+    def _get_identifier(cls) -> str:
+        return "counting"
 
-    title: ClassVar[str] = "Counting gate"
+    @classmethod
+    def _get_title(cls) -> str:
+        return "Counting gate"
 
     async def _run(self, payload: HookPayload) -> ClaudeExitCode:
         self.runs.append(1)

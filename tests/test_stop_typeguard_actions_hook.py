@@ -7,16 +7,12 @@ from agentic_hooks.hooks.stop_typeguard_actions._branded_review_checker import (
     BrandedReviewChecker,
 )
 from tests import payloads
-from tests.fakes import FakeClassifier, GitRepo
+from tests.fakes import FakeClassifier, git
 
 
 class TestTypeguardActionsStopHook:
-    def test_names(self) -> None:
-        assert TypeguardActionsStopHook.identifier == "branded-actions"
-        assert TypeguardActionsStopHook.title == "Branded action check"
-
     async def test_a_reported_action_blocks_the_stop(self, tmp_path: Path) -> None:
-        GitRepo().run(tmp_path, "init", "-q")
+        git(tmp_path, "init", "-q")
         (tmp_path / "state").mkdir()
         (tmp_path / "actions.py").write_text(
             "class _Wait:\n"
@@ -35,7 +31,7 @@ class TestTypeguardActionsStopHook:
         assert "must return TypeGuard" in hook.files("s1", "log").read_text()
 
     async def test_no_actions_pass_the_gate(self, tmp_path: Path) -> None:
-        GitRepo().run(tmp_path, "init", "-q")
+        git(tmp_path, "init", "-q")
         (tmp_path / "state").mkdir()
         (tmp_path / "plain.py").write_text("x = 1\n")
         hook = TypeguardActionsStopHook(project=tmp_path, state_dir=tmp_path / "state")

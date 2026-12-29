@@ -4,7 +4,7 @@
 # ///
 
 from collections.abc import Mapping
-from typing import ClassVar, Literal
+from typing import Literal
 
 from claude_code_payloads import HookPayload
 from pydantic import Field
@@ -29,9 +29,13 @@ class TypeguardActionsStopHook(StopCheckpoint):
     )
     changed_files: ChangedPythonFiles = Field(default_factory=ChangedPythonFiles)
 
-    identifier: ClassVar[str] = "branded-actions"
+    @classmethod
+    def _get_identifier(cls) -> str:
+        return "branded-actions"
 
-    title: ClassVar[str] = "Branded action check"
+    @classmethod
+    def _get_title(cls) -> str:
+        return "Branded action check"
 
     async def _run(
         self, payload: HookPayload

@@ -18,7 +18,7 @@ from agentic_hooks.hooks.factory import HookFactory
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
 from agentic_hooks.hooks.stop_dto_methods import DtoStopHook
 from agentic_hooks.hooks.stop_typeguard_actions import TypeguardActionsStopHook
-from tests.fakes import CONFIGURED_ARGUMENTS, ConfiguredClassifiers
+from tests.configured_classifier import CONFIGURED_ARGUMENTS, assert_configured
 
 
 class TestConfiguredFromHookArguments:
@@ -45,7 +45,7 @@ class TestConfiguredFromHookArguments:
                 | ReturnNarrowingChecker
                 | ParameterWideningChecker,
             )
-            ConfiguredClassifiers().assert_configured(checker.classifier)
+            assert_configured(checker.classifier)
 
     def test_the_dto_checks_before_an_edit_use_the_configured_classifier(self) -> None:
         hook = HookFactory().create_hook(
@@ -61,14 +61,14 @@ class TestConfiguredFromHookArguments:
                 | ReturnNarrowingChecker
                 | ParameterWideningChecker,
             )
-            ConfiguredClassifiers().assert_configured(checker.classifier)
+            assert_configured(checker.classifier)
 
     def test_the_branded_action_check_uses_the_configured_classifier(self) -> None:
         hook = HookFactory().create_hook(
             {"type": "stop_branded_actions_hook", **CONFIGURED_ARGUMENTS}
         )
         assert isinstance(hook, TypeguardActionsStopHook)
-        ConfiguredClassifiers().assert_configured(hook.checker.classifier)
+        assert_configured(hook.checker.classifier)
 
     def test_file_checks_share_a_namespace_and_method_checks_have_their_own(
         self,

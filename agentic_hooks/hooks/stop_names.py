@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from typing import ClassVar, Literal
+from typing import Literal
 
 from claude_code_payloads import HookPayload
 from pydantic import Field
@@ -23,9 +23,13 @@ class StopNameHook(StopCheckpoint):
     )
     changed_files: ChangedPythonFiles = Field(default_factory=ChangedPythonFiles)
 
-    identifier: ClassVar[str] = "names"
+    @classmethod
+    def _get_identifier(cls) -> str:
+        return "names"
 
-    title: ClassVar[str] = "Name check"
+    @classmethod
+    def _get_title(cls) -> str:
+        return "Name check"
 
     async def _run(
         self, payload: HookPayload

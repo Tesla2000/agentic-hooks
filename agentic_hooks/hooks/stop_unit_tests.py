@@ -9,7 +9,7 @@ directory (STOP_UNIT_TESTS__TESTS_DIR).
 """
 
 from pathlib import Path
-from typing import ClassVar, Literal
+from typing import Literal
 
 from claude_code_payloads import HookPayload
 from pydantic import Field
@@ -24,9 +24,13 @@ class UnitTestGate(StopCheckpoint):
     tests_dir: Path = Path("tests", "unit")
     session_role: SessionRole = Field(default_factory=SessionRole)
 
-    identifier: ClassVar[str] = "unit-tests"
+    @classmethod
+    def _get_identifier(cls) -> str:
+        return "unit-tests"
 
-    title: ClassVar[str] = "Unit tests"
+    @classmethod
+    def _get_title(cls) -> str:
+        return "Unit tests"
 
     @property
     def invocation(self) -> tuple[str, ...]:

@@ -15,7 +15,7 @@ class TestPreEditDtoHook:
         checker = RecordingChecker()
         hook = PreEditDtoHook(checker=checker)
         await hook.run(payloads.write(tmp_path / "m.py", "x = 1\n"))
-        assert checker.seen == [(str(tmp_path / "m.py"), "x = 1\n")]
+        assert checker.checked_files == [(str(tmp_path / "m.py"), "x = 1\n")]
 
     async def test_blocks_with_the_checkers_message(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -35,4 +35,4 @@ class TestPreEditDtoHook:
         hook = PreEditDtoHook(checker=checker)
         code = await hook.run(payloads.write(tmp_path / "tests" / "t.py", "x = 1\n"))
         assert code == ClaudeExitCode.SUCCESS
-        assert checker.seen == []
+        assert checker.checked_files == []

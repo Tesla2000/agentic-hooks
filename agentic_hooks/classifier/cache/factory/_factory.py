@@ -32,19 +32,24 @@ class CacheFactory[Value: BaseModel](BaseModel):
         config: Mapping[str, object],  # ignore
     ) -> CacheProtocol[Value]:
         type_ = self._pick_installed_type(config)
+        arguments = {
+            name: value
+            for name, value in config.items()
+            if name != self.is_type_validator.type_field_name
+        }
         match type_:
             case CacheType.SQLITE:
                 from agentic_hooks.classifier.cache import sqlite  # ignore
 
-                return sqlite.SqliteCache.model_validate(config)
+                return sqlite.SqliteCache.model_validate(arguments)
             case CacheType.MYSQL:
                 from agentic_hooks.classifier.cache import mysql  # ignore
 
-                return mysql.MysqlCache.model_validate(config)
+                return mysql.MysqlCache.model_validate(arguments)
             case CacheType.POSTGRES:
                 from agentic_hooks.classifier.cache import postgres  # ignore
 
-                return postgres.PostgresCache.model_validate(config)
+                return postgres.PostgresCache.model_validate(arguments)
             case _:
                 assert_never(type_)
 

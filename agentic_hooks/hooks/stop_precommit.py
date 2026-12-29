@@ -12,7 +12,7 @@ command is a JSON list; the changed files are appended to it.
 """
 
 from collections.abc import Iterable, Sequence
-from typing import ClassVar, Literal
+from typing import Literal
 
 from claude_code_payloads import HookPayload
 from pydantic import Field
@@ -36,9 +36,13 @@ class PrecommitGate(StopCheckpoint):
         ("ls-files", "--others", "--exclude-standard"),
     )
 
-    identifier: ClassVar[str] = "precommit"
+    @classmethod
+    def _get_identifier(cls) -> str:
+        return "precommit"
 
-    title: ClassVar[str] = "pre-commit"
+    @classmethod
+    def _get_title(cls) -> str:
+        return "pre-commit"
 
     def _list_changed_files(self) -> list[str]:
         names = [

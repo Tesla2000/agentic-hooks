@@ -33,15 +33,20 @@ class ClassifierFactory[Verdicts: BaseModel](BaseModel):
         config: Mapping[str, object],  # ignore
     ) -> Classifier[Verdicts]:
         type_ = self._pick_installed_type(config)
+        arguments = {
+            name: value
+            for name, value in config.items()
+            if name != self.is_type_validator.type_field_name
+        }
         match type_:
             case ClassifierType.JEV:
                 from agentic_hooks.classifier import _jev  # ignore
 
-                return _jev.JevClassifier.model_validate(config)
+                return _jev.JevClassifier.model_validate(arguments)
             case ClassifierType.LUNA:
                 from agentic_hooks.classifier import _luna  # ignore
 
-                return _luna.LunaClassifier.model_validate(config)
+                return _luna.LunaClassifier.model_validate(arguments)
             case _:
                 assert_never(type_)
 
