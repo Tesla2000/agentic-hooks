@@ -1,4 +1,4 @@
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Mapping
 
 from pydantic import Field
 
@@ -40,9 +40,8 @@ class CheckSuite(FileChecker):
         )
     )
 
-    async def check(self, files: Iterable[SourceFile]) -> str:
+    async def check(self, files: Collection[SourceFile]) -> str:
         # One after another, so a later checker reads the verdicts an earlier
-        # one cached. Every checker gets the same files, so read them once.
-        shared = tuple(files)
-        reports = [await checker.check(shared) for checker in self.checkers]
+        # one cached. Every checker gets the same files.
+        reports = [await checker.check(files) for checker in self.checkers]
         return "".join(reports)

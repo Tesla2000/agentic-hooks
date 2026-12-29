@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Collection
 
 from agentic_hooks.classifier import SourceFile
 from agentic_hooks.hooks.dto_method_check import CheckSuite, FileChecker
@@ -19,8 +19,8 @@ from tests.fakes import FakeClassifier
 class _Says(FileChecker):
     text: str
 
-    async def check(self, files: Iterable[SourceFile]) -> str:
-        return f"{self.text}:{len(tuple(files))}\n"
+    async def check(self, files: Collection[SourceFile]) -> str:
+        return f"{self.text}:{len(files)}\n"
 
 
 class TestCheckSuite:

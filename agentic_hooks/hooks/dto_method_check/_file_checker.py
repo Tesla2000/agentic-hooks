@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Iterable
+from collections.abc import Collection
 
 from pydantic import BaseModel, ConfigDict
 
@@ -12,4 +12,4 @@ class FileChecker(BaseModel, ABC):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     @abstractmethod
-    async def check(self, files: Iterable[SourceFile]) -> str: ...
+    async def check(self, files: Collection[SourceFile]) -> str: ...

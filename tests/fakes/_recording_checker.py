@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Collection
 
 from pydantic import PrivateAttr
 
@@ -16,6 +16,6 @@ class RecordingChecker(FileChecker):
     def seen(self) -> list[tuple[str, str]]:
         return self._seen
 
-    async def check(self, files: Iterable[SourceFile]) -> str:
+    async def check(self, files: Collection[SourceFile]) -> str:
         self._seen.extend((file.label, file.source) for file in files)
         return self.message

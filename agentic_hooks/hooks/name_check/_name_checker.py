@@ -1,4 +1,4 @@
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Mapping
 
 from pydantic import Field, InstanceOf
 
@@ -65,7 +65,7 @@ class NameChecker(FileChecker):
     name_finder: NameFinder = Field(default_factory=NameFinder)
     dictionary: WordNetIndex = Field(default_factory=WordNetIndex)
 
-    async def check(self, files: Iterable[SourceFile]) -> str:
+    async def check(self, files: Collection[SourceFile]) -> str:
         reports = tuple(
             report for file in files for report in self.name_finder.find_reports(file)
         )

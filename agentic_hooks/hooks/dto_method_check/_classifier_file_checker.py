@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import ClassVar
 
 from pydantic import BaseModel, Field, InstanceOf
@@ -59,7 +59,7 @@ class ClassifierFileChecker[Report, Verdicts: BaseModel](FileChecker, ABC):
         )
     )
 
-    async def check(self, files: Iterable[SourceFile]) -> str:
+    async def check(self, files: Collection[SourceFile]) -> str:
         found = tuple(
             (file, report) for file in files for report in self._find_reports(file)
         )
