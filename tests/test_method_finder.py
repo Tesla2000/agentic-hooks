@@ -90,3 +90,7 @@ def test_source_that_does_not_parse_has_no_reports() -> None:
 
 def test_source_with_null_bytes_has_no_reports() -> None:
     assert _reports("class A: pass\0") == ()
+
+
+def test_test_modules_have_no_reports() -> None:
+    assert MethodFinder().find_reports(SourceFile("test_m.py", _VALUE_HOLDER)) == ()

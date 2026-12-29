@@ -76,3 +76,12 @@ def test_module_level_functions_are_not_reported() -> None:
 def test_unparseable_source_has_no_reports() -> None:
     assert ParameterWideningFinder().find_reports(SourceFile("m.py", "class (:")) == ()
     assert ParameterWideningFinder().find_reports(SourceFile("m.py", "x = 1\0")) == ()
+
+
+@pytest.mark.parametrize(
+    "annotation",
+    ["Mapping[str, int]", "typing.Mapping[str, int]", "collections.abc.Mapping"],
+)
+def test_mappings_are_never_reported(annotation: str) -> None:
+    method = f"    def f(self, x: {annotation}) -> int:\n        return 1\n"
+    assert ParameterWideningFinder().find_reports(_in_class(method)) == ()
