@@ -43,12 +43,12 @@ class _CliRunner(BaseSettings):
 
 
 class _HookFactoryProtocol(Protocol):
-    def create_hook(self, config: Mapping[str, object]) -> Hook: ...
+    def create_hook(self, config: Mapping[str, object]) -> Hook: ...  # ignore
 
 
 def _is_collection_of_mappings(
     v: object,
-) -> TypeGuard[Collection[Mapping[str, object]]]:
+) -> TypeGuard[Collection[Mapping[str, object]]]:  # ignore
     return isinstance(v, Collection) and all(isinstance(m, Mapping) for m in v)
 
 

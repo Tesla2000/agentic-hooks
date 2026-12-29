@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from typing import ClassVar
 
 from pydantic import BaseModel, Field, InstanceOf
 
@@ -28,8 +27,6 @@ class ClassifierFileChecker[Report, Verdicts: BaseModel](FileChecker, ABC):
     Every subclass asks the same question, so their answers come from one
     request per file. A subclass only says what it looks for and what it blocks.
     """
-
-    title: ClassVar[str]
 
     model_provider: InstanceOf[ModelProviderProtocol[Verdicts]]
     cache_factory: InstanceOf[CacheFactory[Verdicts]] = Field(
@@ -72,6 +69,10 @@ class ClassifierFileChecker[Report, Verdicts: BaseModel](FileChecker, ABC):
             return self._fail(verdicts)
         return self._message(tuple(report for _, report in found), verdicts)
 
+    @classmethod
+    @abstractmethod
+    def _get_title(cls) -> str: ...
+
     @abstractmethod
     def _find_reports(self, file: SourceFile) -> tuple[Report, ...]: ...
 
@@ -84,6 +85,6 @@ class ClassifierFileChecker[Report, Verdicts: BaseModel](FileChecker, ABC):
     def _fail(self, failure: ClassificationFailure) -> str:
         return (
             "Blocked: could not get usable answers from the classifier on the "
-            f"{self.title} ({failure.reason}). This check fails closed. Fix "
+            f"{self._get_title()} ({failure.reason}). This check fails closed. Fix "
             "the classifier's configuration or ask the user.\n"
         )

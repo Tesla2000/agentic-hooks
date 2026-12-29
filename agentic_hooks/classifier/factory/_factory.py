@@ -13,7 +13,7 @@ from ._is_type_validator import IsTypeValidator
 class _IsTypeValidator(Protocol):
     type_field_name: str
 
-    def validate_is_type(self, config: Mapping[str, object]) -> object: ...
+    def validate_is_type(self, config: Mapping[str, object]) -> object: ...  # ignore
 
 
 class ClassifierFactory[Verdicts: BaseModel](BaseModel):
@@ -28,7 +28,9 @@ class ClassifierFactory[Verdicts: BaseModel](BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
     is_type_validator: InstanceOf[_IsTypeValidator] = IsTypeValidator()
 
-    def create_classifier(self, config: Mapping[str, object]) -> Classifier[Verdicts]:
+    def create_classifier(
+        self, config: Mapping[str, object]
+    ) -> Classifier[Verdicts]:  # ignore
         type_ = self._pick_installed_type(config)
         arguments = self._extract_arguments(config)
         match type_:
@@ -43,7 +45,9 @@ class ClassifierFactory[Verdicts: BaseModel](BaseModel):
             case _:
                 assert_never(type_)
 
-    def _pick_installed_type(self, config: Mapping[str, object]) -> ClassifierType:
+    def _pick_installed_type(
+        self, config: Mapping[str, object]
+    ) -> ClassifierType:  # ignore
         type_ = ClassifierType(self.is_type_validator.validate_is_type(config))
         if type_ not in ClassifierType.list_installed():
             options = ", ".join(
@@ -55,7 +59,9 @@ class ClassifierFactory[Verdicts: BaseModel](BaseModel):
             )
         return type_
 
-    def _extract_arguments(self, config: Mapping[str, object]) -> dict[str, object]:
+    def _extract_arguments(
+        self, config: Mapping[str, object]
+    ) -> dict[str, object]:  # ignore
         return {
             name: value
             for name, value in config.items()

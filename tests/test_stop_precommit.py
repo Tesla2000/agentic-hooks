@@ -32,8 +32,8 @@ def _git_lists(
 
 
 def test_names() -> None:
-    assert PrecommitGate.identifier == "precommit"
-    assert PrecommitGate.title == "pre-commit"
+    assert PrecommitGate._get_identifier() == "precommit"
+    assert PrecommitGate._get_title() == "pre-commit"
 
 
 async def test_runs_pre_commit_on_changed_and_untracked_files(tmp_path: Path) -> None:

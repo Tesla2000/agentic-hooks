@@ -23,8 +23,8 @@ def _with_unit_tests(tmp_path: Path) -> None:
 
 
 def test_names_and_command() -> None:
-    assert UnitTestGate.identifier == "unit-tests"
-    assert UnitTestGate.title == "Unit tests"
+    assert UnitTestGate._get_identifier() == "unit-tests"
+    assert UnitTestGate._get_title() == "Unit tests"
     assert UnitTestGate().command == ("uv", "run", "pytest", "tests/unit", "-q", "-x")
 
 

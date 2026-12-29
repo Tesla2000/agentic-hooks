@@ -13,8 +13,9 @@ import json
 import os
 import sys
 import tempfile
+from abc import abstractmethod
 from pathlib import Path
-from typing import ClassVar, Literal
+from typing import Literal
 
 from claude_code_payloads import HookPayload
 from pydantic import Field
@@ -35,9 +36,6 @@ def _default_state_dir() -> Path:
 
 
 class StopCheckpoint(Hook):
-    identifier: ClassVar[str]
-    title: ClassVar[str]
-
     project: Path = Field(default_factory=_default_project)
     state_dir: Path = Field(default_factory=_default_state_dir)
     runner: CommandRunner = Field(default_factory=CommandRunner)
@@ -59,9 +57,17 @@ class StopCheckpoint(Hook):
         "be told the issues remain."
     )
 
+    @classmethod
+    @abstractmethod
+    def _get_identifier(cls) -> str: ...
+
+    @classmethod
+    @abstractmethod
+    def _get_title(cls) -> str: ...
+
     @property
     def files(self) -> CheckpointFiles:
-        return CheckpointFiles(state_dir=self.state_dir, name=self.identifier)
+        return CheckpointFiles(state_dir=self.state_dir, name=self._get_identifier())
 
     async def run(self, payload: HookPayload) -> ClaudeExitCode:
         if self._is_unchanged_since_pass(payload.session_id):
@@ -93,7 +99,7 @@ class StopCheckpoint(Hook):
     ) -> Literal[ClaudeExitCode.SUCCESS]:
         self.files(session_id, "count").unlink(missing_ok=True)
         self._alarm()
-        notice = self.exhausted_note.format(title=self.title, attempts=attempt)
+        notice = self.exhausted_note.format(title=self._get_title(), attempts=attempt)
         sys.stderr.write(f"{self._tail(output)}\n\n{notice}\n")
         sys.stdout.write(json.dumps({"systemMessage": notice}) + "\n")
         return ClaudeExitCode.SUCCESS
@@ -102,7 +108,7 @@ class StopCheckpoint(Hook):
         self, session_id: str, output: str, attempt: int
     ) -> Literal[ClaudeExitCode.BLOCKING_ERROR]:
         sys.stderr.write(
-            f"{self.title} failed (attempt {attempt}/{self.max_failures}). "
+            f"{self._get_title()} failed (attempt {attempt}/{self.max_failures}). "
             "Fix the issues below before stopping.\n\n"
             f"{self._tail(output)}\n\n"
             f"Full output saved to {self.files(session_id, 'log')} (read it if "

@@ -11,8 +11,8 @@ def _hook(tmp_path: Path, runner: ScriptedRunner) -> PytestStopHook:
 
 
 def test_names() -> None:
-    assert PytestStopHook.identifier == "pytest"
-    assert PytestStopHook.title == "pytest"
+    assert PytestStopHook._get_identifier() == "pytest"
+    assert PytestStopHook._get_title() == "pytest"
 
 
 async def test_passing_suite_passes_the_gate(tmp_path: Path) -> None:

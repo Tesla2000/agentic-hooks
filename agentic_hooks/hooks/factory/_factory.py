@@ -17,6 +17,9 @@ from agentic_hooks.hooks.path_rewrite import (
 from agentic_hooks.hooks.pre_edit_detectors import PreEditDetectorsHook
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
 from agentic_hooks.hooks.pre_edit_names import PreEditNameHook
+from agentic_hooks.hooks.stop_class_var_without_default import (
+    ClassVarWithoutDefaultStopHook,
+)
 from agentic_hooks.hooks.stop_dto_methods import DtoStopHook
 from agentic_hooks.hooks.stop_file_checks import FileChecksStopHook
 from agentic_hooks.hooks.stop_names import StopNameHook
@@ -32,14 +35,14 @@ from ._is_type_validator import IsTypeValidator
 class _IsTypeValidator(Protocol):
     type_field_name: str
 
-    def validate_is_type(self, config: Mapping[str, object]) -> object: ...
+    def validate_is_type(self, config: Mapping[str, object]) -> object: ...  # ignore
 
 
 class HookFactory(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
     is_type_validator: InstanceOf[_IsTypeValidator] = IsTypeValidator()
 
-    def create_hook(self, config: Mapping[str, object]) -> Hook:
+    def create_hook(self, config: Mapping[str, object]) -> Hook:  # ignore
         type_ = HookType(str(self.is_type_validator.validate_is_type(config)))
         match type_:
             case HookType.OUT_OF_SCOPE_EDITS_PREVENTER:
@@ -74,6 +77,8 @@ class HookFactory(BaseModel):
                 return PathRewriteStopHook.model_validate(config)
             case HookType.ASK_USER_QUESTION_PATH_HOOK:
                 return AskUserQuestionPathHook.model_validate(config)
+            case HookType.STOP_CLASS_VAR_WITHOUT_DEFAULT_HOOK:
+                return ClassVarWithoutDefaultStopHook.model_validate(config)
             case HookType.PARALLEL_RUNNER_HOOK:
                 children = config.get("hooks", ())
                 if not isinstance(children, Sequence):

@@ -4,7 +4,7 @@
 # ///
 
 from collections.abc import Mapping
-from typing import ClassVar, Literal
+from typing import Literal
 
 from claude_code_payloads import HookPayload
 from pydantic import Field
@@ -27,9 +27,13 @@ class DtoStopHook(StopCheckpoint):
     )
     changed_files: ChangedPythonFiles = Field(default_factory=ChangedPythonFiles)
 
-    identifier: ClassVar[str] = "dto-methods"
+    @classmethod
+    def _get_identifier(cls) -> str:
+        return "dto-methods"
 
-    title: ClassVar[str] = "DTO check"
+    @classmethod
+    def _get_title(cls) -> str:
+        return "DTO check"
 
     async def _run(
         self, payload: HookPayload
