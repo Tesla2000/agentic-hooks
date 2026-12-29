@@ -69,16 +69,6 @@ class PostgresCache[Value: BaseModel](Cache[Value]):
         """Arguments become a connector that also reads the ``POSTGRES_`` variables."""
         return PostgresConnector(**value) if isinstance(value, dict) else value
 
-    async def get(self, file: SourceFile) -> Value | None | CacheFailure:
-        copied = await self.local_copy.get(file)
-        if copied is not None:
-            return copied
-        shared = await super().get(file)
-        if shared is None or isinstance(shared, CacheFailure):
-            return shared
-        failure = await self.local_copy.put(file, shared)
-        return shared if failure is None else failure
-
     async def get_all(
         self, files: tuple[SourceFile, ...]
     ) -> tuple[Value | None, ...] | CacheFailure:

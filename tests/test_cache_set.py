@@ -12,6 +12,7 @@ from agentic_hooks.classifier.cache.postgres import PostgresCache, PostgresCache
 from agentic_hooks.classifier.cache.sqlite import SqliteCache, SqliteCacheSetCli
 from agentic_hooks.classifier.cache.sqlite._cache_connector import CacheConnector
 from agentic_hooks.hooks.name_check import NameForm, NameFormProvider
+from tests.fakes import read_one
 
 _PROVIDER = "agentic_hooks.hooks.name_check.NameFormProvider"
 
@@ -32,7 +33,7 @@ async def _read_name(path: Path, name: str) -> BaseModel | None:
         namespace="NameForm",
         connector=CacheConnector(path=path),
     )
-    return await cache.get(SourceFile(label="a.py", source=name))
+    return await read_one(cache, SourceFile(label="a.py", source=name))
 
 
 async def test_a_set_verdict_is_what_the_check_reads(

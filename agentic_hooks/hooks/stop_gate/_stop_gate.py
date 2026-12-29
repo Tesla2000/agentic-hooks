@@ -13,9 +13,8 @@ import json
 import os
 import sys
 import tempfile
-from abc import abstractmethod
 from pathlib import Path
-from typing import Literal
+from typing import ClassVar, Literal
 
 from claude_code_payloads import HookPayload
 from pydantic import Field
@@ -23,6 +22,7 @@ from pydantic import Field
 from agentic_hooks.claude_exit_code import ClaudeExitCode
 from agentic_hooks.hooks._command_runner import CommandRunner
 from agentic_hooks.hooks._hook import Hook
+from agentic_hooks.hooks.stop_gate._checkpoint_files import CheckpointFiles
 from agentic_hooks.hooks.stop_gate._work_tree_fingerprint import WorkTreeFingerprint
 
 
@@ -35,6 +35,9 @@ def _default_state_dir() -> Path:
 
 
 class StopCheckpoint(Hook):
+    identifier: ClassVar[str]
+    title: ClassVar[str]
+
     project: Path = Field(default_factory=_default_project)
     state_dir: Path = Field(default_factory=_default_state_dir)
     runner: CommandRunner = Field(default_factory=CommandRunner)
@@ -56,37 +59,22 @@ class StopCheckpoint(Hook):
         "be told the issues remain."
     )
 
-    @classmethod
-    @abstractmethod
-    def identify(cls) -> str:
-        """Short id used in counter and log file names."""
-
-    @classmethod
-    @abstractmethod
-    def title(cls) -> str:
-        """Human name shown in messages."""
-
-    def locate_counter(self, session_id: str) -> Path:
-        return self.state_dir / f"claude-{self.identify()}-{session_id}.count"
-
-    def locate_log(self, session_id: str) -> Path:
-        return self.state_dir / f"claude-{self.identify()}-{session_id}.log"
-
-    def locate_passed(self, session_id: str) -> Path:
-        return self.state_dir / f"claude-{self.identify()}-{session_id}.passed"
+    @property
+    def files(self) -> CheckpointFiles:
+        return CheckpointFiles(state_dir=self.state_dir, name=self.identifier)
 
     async def run(self, payload: HookPayload) -> ClaudeExitCode:
         if self._is_unchanged_since_pass(payload.session_id):
             return ClaudeExitCode.SUCCESS
         return await super().run(payload)
 
-    def pass_gate(self, session_id: str) -> Literal[ClaudeExitCode.SUCCESS]:
-        self.locate_counter(session_id).unlink(missing_ok=True)
-        self.locate_log(session_id).unlink(missing_ok=True)
+    def _pass_gate(self, session_id: str) -> Literal[ClaudeExitCode.SUCCESS]:
+        self.files(session_id, "count").unlink(missing_ok=True)
+        self.files(session_id, "log").unlink(missing_ok=True)
         self._remember_state(session_id)
         return ClaudeExitCode.SUCCESS
 
-    def block(
+    def _block(
         self, session_id: str, output: str
     ) -> Literal[ClaudeExitCode.SUCCESS, ClaudeExitCode.BLOCKING_ERROR]:
         attempt = self._record_failure(session_id)
@@ -95,7 +83,7 @@ class StopCheckpoint(Hook):
             return self._give_up(session_id, output, attempt)
         return self._report_stuck(session_id, output, attempt)
 
-    def alarm(self) -> None:
+    def _alarm(self) -> None:
         self.runner.run(
             (sys.executable, str(self.alarm_script)), timeout=self.alarm_timeout
         )
@@ -103,9 +91,9 @@ class StopCheckpoint(Hook):
     def _give_up(
         self, session_id: str, output: str, attempt: int
     ) -> Literal[ClaudeExitCode.SUCCESS]:
-        self.locate_counter(session_id).unlink(missing_ok=True)
-        self.alarm()
-        notice = self.exhausted_note.format(title=self.title(), attempts=attempt)
+        self.files(session_id, "count").unlink(missing_ok=True)
+        self._alarm()
+        notice = self.exhausted_note.format(title=self.title, attempts=attempt)
         sys.stderr.write(f"{self._tail(output)}\n\n{notice}\n")
         sys.stdout.write(json.dumps({"systemMessage": notice}) + "\n")
         return ClaudeExitCode.SUCCESS
@@ -114,10 +102,10 @@ class StopCheckpoint(Hook):
         self, session_id: str, output: str, attempt: int
     ) -> Literal[ClaudeExitCode.BLOCKING_ERROR]:
         sys.stderr.write(
-            f"{self.title()} failed (attempt {attempt}/{self.max_failures}). "
+            f"{self.title} failed (attempt {attempt}/{self.max_failures}). "
             "Fix the issues below before stopping.\n\n"
             f"{self._tail(output)}\n\n"
-            f"Full output saved to {self.locate_log(session_id)} (read it if "
+            f"Full output saved to {self.files(session_id, 'log')} (read it if "
             "the tail above is not enough).\n"
             f"{self.stuck_note}\n"
         )
@@ -129,14 +117,14 @@ class StopCheckpoint(Hook):
         current = self.fingerprint.compute(self.project)
         try:
             return current is not None and (
-                self.locate_passed(session_id).read_text() == current
+                self.files(session_id, "passed").read_text() == current
             )
         except OSError:
             return False
 
     def _remember_state(self, session_id: str) -> None:
         current = self.fingerprint.compute(self.project)
-        passed = self.locate_passed(session_id)
+        passed = self.files(session_id, "passed")
         if current is None:
             passed.unlink(missing_ok=True)
             return
@@ -147,21 +135,21 @@ class StopCheckpoint(Hook):
 
     def _count_failures(self, session_id: str) -> int:
         try:
-            return int(self.locate_counter(session_id).read_text())
+            return int(self.files(session_id, "count").read_text())
         except (OSError, ValueError):
             return 0
 
     def _record_failure(self, session_id: str) -> int:
         count = self._count_failures(session_id) + 1
         try:
-            self.locate_counter(session_id).write_text(str(count))
+            self.files(session_id, "count").write_text(str(count))
         except OSError:
             return count
         return count
 
     def _save_output(self, session_id: str, output: str) -> None:
         try:
-            self.locate_log(session_id).write_text(output)
+            self.files(session_id, "log").write_text(output)
         except OSError:
             return
 

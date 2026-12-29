@@ -23,12 +23,6 @@ class Cache[Value: BaseModel](BaseModel, ABC):
 
     model_provider: InstanceOf[ModelProvider[Value]]
 
-    async def get(self, file: SourceFile) -> Value | None | CacheFailure:
-        stored = await self._read(file)
-        if stored is None or isinstance(stored, CacheFailure):
-            return stored
-        return self._parse(stored)
-
     async def get_all(
         self, files: tuple[SourceFile, ...]
     ) -> tuple[Value | None, ...] | CacheFailure:

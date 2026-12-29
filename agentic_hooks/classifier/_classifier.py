@@ -26,12 +26,10 @@ class Classifier[Verdicts: BaseModel](BaseModel, ABC):
     async def classify(
         self, file: SourceFile, instruction: str
     ) -> Verdicts | ClassificationFailure:
-        cached = await self.cache.get(file)
-        if isinstance(cached, CacheFailure):
-            return ClassificationFailure(reason=f"cache: {cached.reason}")
-        if cached is not None:
-            return cached
-        return await self._ask_and_store(file, instruction)
+        verdicts = await self.classify_all((file,), instruction)
+        if isinstance(verdicts, ClassificationFailure):
+            return verdicts
+        return verdicts[0]
 
     async def _ask_and_store(
         self, file: SourceFile, instruction: str

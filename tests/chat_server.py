@@ -3,6 +3,7 @@
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Self
 
 
 class ChatServer:
@@ -24,10 +25,7 @@ class ChatServer:
                 self.send_response(outer.status)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps(outer.body()).encode())
-
-            def log_message(self, format: str, *args: object) -> None:
-                return
+                self.wfile.write(json.dumps(outer._body()).encode())
 
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._thread = threading.Thread(
@@ -44,7 +42,7 @@ class ChatServer:
         self.content = None if answers is None else json.dumps(answers)
         self.refusal = refusal
 
-    def body(self) -> dict[str, object]:
+    def _body(self) -> dict[str, object]:
         if self.status != 200:
             return {"error": {"message": "server said no", "type": "x", "code": "x"}}
         return {
@@ -66,9 +64,10 @@ class ChatServer:
             "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
         }
 
-    def start(self) -> None:
+    def __enter__(self) -> Self:
         self._thread.start()
+        return self
 
-    def stop(self) -> None:
+    def __exit__(self, *exc: object) -> None:
         self._server.shutdown()
         self._server.server_close()
