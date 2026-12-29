@@ -167,7 +167,10 @@ def test_pytest_test_methods_are_skipped() -> None:
 
 def test_model_names_outside_pydantic_are_not_skipped() -> None:
     source = "class A:\n    def model_foo(self): ..."
-    assert {r.name for r in NameFinder().find_reports(_files(source)[0])} == {"A", "model_foo"}
+    assert {r.name for r in NameFinder().find_reports(_files(source)[0])} == {
+        "A",
+        "model_foo",
+    }
 
 
 def test_unparsable_source_has_no_names() -> None:
