@@ -1,6 +1,8 @@
 import sys
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
+from contextlib import redirect_stdout
+from io import StringIO
 from typing import Protocol
 
 from claude_code_payloads import Payload
@@ -13,6 +15,7 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from agentic_hooks._output_merger import OutputMerger
 from agentic_hooks.claude_exit_code import ClaudeExitCode
 from agentic_hooks.hooks import Hook
 
@@ -57,8 +60,10 @@ class _CliRunner(BaseSettings):
             sys.stderr.write(f"Unrecognised hook payload: {e}\n")
             sys.exit(ClaudeExitCode.BLOCKING_ERROR)
         codes: list[ClaudeExitCode] = []
-        for hook in self.hooks:
-            codes.append(await hook.run(payload))
+        with redirect_stdout(StringIO()) as printed:
+            for hook in self.hooks:
+                codes.append(await hook.run(payload))
+        sys.stdout.write(OutputMerger().merge(printed.getvalue()))
         sys.exit(max(codes, default=ClaudeExitCode.SUCCESS))
 
 
