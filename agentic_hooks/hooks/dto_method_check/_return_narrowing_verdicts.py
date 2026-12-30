@@ -10,8 +10,8 @@ class ReturnNarrowingVerdicts(BaseModel):
 
     narrowable: Probability = Field(
         description=(
-            "Answer yes only if the code of the method shows the type of every "
-            "returned value, and that type is more specific than the return "
+            "Answer yes only if every return in the method gives the same type, "
+            "the code shows what it is, and it is more specific than the return "
             "annotation. Answer no if a returned value really is of the annotated "
             "type, or if the code does not show what type it is. "
             "Yes: `def names(self) -> Sequence[str]: return ['a']`. "
