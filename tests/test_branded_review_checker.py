@@ -69,13 +69,13 @@ async def test_a_redundant_check_is_reported() -> None:
     assert message.startswith(
         "Blocked: these actions break the branded type guard pattern"
     )
-    assert "actions.py:4 _Schedule: perform re-checks" in message
+    assert "actions.py:4 _Schedule: the execution re-checks" in message
     assert "branded-typeguard-actions" in message
 
 
 async def test_an_incomplete_check_is_reported() -> None:
     message = await _checker(_verdicts(incomplete=0.9)).check((_FILE,))
-    assert "move that check into can_be_performed" in message
+    assert "move that validation into the check" in message
 
 
 async def test_an_unbranded_guard_is_reported() -> None:
@@ -108,13 +108,13 @@ async def test_verdicts_below_their_thresholds_pass() -> None:
 
 
 async def test_the_threshold_itself_is_flagged() -> None:
-    assert await _checker(_verdicts(incomplete=0.5)).check((_FILE,)) != ""
+    assert await _checker(_verdicts(incomplete=0.6)).check((_FILE,)) != ""
 
 
 async def test_only_the_first_verdict_over_its_threshold_is_reported() -> None:
     message = await _checker(_verdicts(1, 1, 1)).check((_FILE,))
     assert message.count("_Schedule:") == 1
-    assert "perform relies on something can_be_performed does not check" in message
+    assert "the execution relies on something the check does not validate" in message
 
 
 async def test_redundant_outranks_unbranded() -> None:
@@ -138,7 +138,7 @@ async def test_mechanical_problems_are_reported_with_the_verdict() -> None:
     checker = _checker(_verdicts(redundant=0.9))
     message = await checker.check((SourceFile("actions.py", source),))
     assert "_Schedule: can_be_performed returns TypeIs" in message
-    assert "_Schedule: perform re-checks" in message
+    assert "_Schedule: the execution re-checks" in message
 
 
 async def test_mechanical_problems_are_reported_without_a_verdict() -> None:

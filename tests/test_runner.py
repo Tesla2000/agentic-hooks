@@ -24,9 +24,23 @@ class _Records(Hook):
         return self.code
 
 
+class _Prints(_Records):
+    """Prints a JSON object, as a hook does."""
+
+    key: str
+
+    async def _run(self, payload: HookPayload) -> ClaudeExitCode:
+        sys.stdout.write(json.dumps({self.key: self.name}) + "\n")
+        return self.code
+
+
 class _Factory:
     def create_hook(self, config: Mapping[str, object]) -> Hook:  # ignore
-        return _Records(code=ClaudeExitCode(config["code"]), name=str(config["name"]))
+        code = ClaudeExitCode(config["code"])
+        name = str(config["name"])
+        if "key" in config:
+            return _Prints(code=code, name=name, key=str(config["key"]))
+        return _Records(code=code, name=name)
 
 
 class _Runner(HooksRunner):
@@ -58,6 +72,27 @@ def test_hooks_run_in_order_on_the_same_payload(
     exit_info = _run(monkeypatch, payload.model_dump_json(), hooks)
     assert exit_info.value.code == ClaudeExitCode.SUCCESS
     assert capsys.readouterr().out == "h0:abc\nh1:abc\n"
+
+
+@pytest.mark.parametrize(
+    ("keys", "expected"),
+    [
+        (("systemMessage", "systemMessage"), {"systemMessage": "a\nb"}),
+        (("one", "two"), {"one": "a", "two": "b"}),
+    ],
+    ids=["messages", "other-fields"],
+)
+def test_the_json_of_several_hooks_is_merged_into_one_object(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    keys: tuple[str, str],
+    expected: Mapping[str, str],
+) -> None:
+    hooks = json.dumps(
+        [{"name": name, "code": 0, "key": key} for name, key in zip("ab", keys)]
+    )
+    _run(monkeypatch, payloads.stop().model_dump_json(), hooks)
+    assert json.loads(capsys.readouterr().out) == expected
 
 
 def test_the_exit_code_is_the_most_severe_of_the_hooks(

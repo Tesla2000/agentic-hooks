@@ -33,19 +33,20 @@ class BrandedReviewChecker(ClassifierFileChecker[ActionReport, ActionVerdicts]):
     action_finder: ActionFinder = Field(default_factory=ActionFinder)
     incomplete_check: ActionRule = ActionRule(
         line=(
-            "perform relies on something can_be_performed does not check; "
-            "move that check into can_be_performed"
-        )
+            "the execution relies on something the check does not validate; "
+            "move that validation into the check"
+        ),
+        threshold=0.6,
     )
     redundant_check: ActionRule = ActionRule(
         line=(
-            "perform re-checks or falls back for a state can_be_performed "
+            "the execution re-checks or falls back for a state the check "
             "already rejects; remove the branch"
         )
     )
     unbranded: ActionRule = ActionRule(
         line=(
-            "can_be_performed validates but narrows to a plain input "
+            "the check validates but narrows to a plain input "
             "type; narrow to a private brand (a NewType of a concrete input "
             "class, or a class with `__: Never` for a Protocol input)"
         )

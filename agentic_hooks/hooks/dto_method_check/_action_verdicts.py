@@ -10,24 +10,22 @@ class ActionVerdicts(BaseModel):
 
     redundant_check: Probability = Field(
         description=(
-            "perform validates again or has a fallback branch, such as "
-            "returning the input unchanged, handling None, a missing index "
-            "or an unaffordable state, for a situation can_be_performed "
-            "already rejects."
+            "The executing method validates again or has a fallback branch "
+            "for a situation the validating method already rejects."
         )
     )
     incomplete_check: Probability = Field(
         description=(
-            "perform relies on something can_be_performed does not check: "
-            "an index, lookup or .index() call that can miss, a value that "
-            "can be absent, or stock, time or queue room that is never "
-            "compared."
+            "The executing method relies on a condition that the validating "
+            "method does not validate. Each use in execution that could fail "
+            "needs a matching validation, made in the validating method or "
+            "delegated by it."
         )
     )
     unbranded: Probability = Field(
         description=(
-            "can_be_performed does real validation but narrows to a plain "
-            "input type instead of a private brand type, so the input of "
-            "perform is not proven to be validated."
+            "The validating method does real validation but narrows to a "
+            "plain input type instead of a private brand type, so the input "
+            "of the executing method is not proven to be validated."
         )
     )

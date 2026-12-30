@@ -19,6 +19,9 @@ _MEMBER_PROBLEM = (
 _GOOD = f"{_BRAND}class _Schedule(Action[_SchedulableAccount]):\n{_CHECK}{_PERFORM}"
 _NEW_TYPE = '_SchedulableAccount = NewType("_SchedulableAccount", A)\n'
 _MISMATCH = "perform takes `{}` but can_be_performed narrows to `_SchedulableAccount`"
+_UNPROVEN = (
+    "{} checks the input of {} but proves nothing to it; return TypeGuard[<brand>]"
+)
 _WRONG_GUARD = (
     "can_be_performed returns TypeIs; use TypeGuard so the negative branch "
     "is not narrowed"
@@ -98,18 +101,80 @@ def test_a_missing_guard_is_a_problem() -> None:
         "    def perform(self, account: A) -> A:\n"
         "        return account\n"
     )
-    assert _problems(source) == ("can_be_performed must return TypeGuard[<brand>]",)
+    assert _problems(source) == (_UNPROVEN.format("can_be_performed", "perform"),)
 
 
-def test_an_unannotated_check_is_a_problem() -> None:
+def test_a_pair_is_found_by_shape_whatever_its_names() -> None:
     source = (
-        "class _Wait:\n"
-        "    def can_be_performed(self, account):\n"
-        "        return True\n"
-        "    def perform(self, account):\n"
-        "        return account\n"
+        "class SettlerRulesGetter(BaseModel):\n"
+        "    @staticmethod\n"
+        "    def is_supported(tribe: Tribe) -> bool:\n"
+        "        return tribe in SUPPORTED\n"
+        "    @staticmethod\n"
+        "    def get_rules(tribe: Tribe) -> Rules:\n"
+        "        return RULES[tribe]\n"
     )
-    assert _problems(source) == ("can_be_performed must return TypeGuard[<brand>]",)
+    assert _problems(source) == (_UNPROVEN.format("is_supported", "get_rules"),)
+
+
+def test_the_execution_sharing_the_input_is_chosen() -> None:
+    source = (
+        "class C:\n"
+        "    def other(self, seconds: float) -> None: ...\n"
+        "    def allows(self, account: A) -> bool: ...\n"
+        "    async def order(self, *, account: A) -> A: ...\n"
+    )
+    assert _problems(source) == (_UNPROVEN.format("allows", "order"),)
+
+
+def test_a_type_guard_pairs_with_the_method_taking_its_type() -> None:
+    source = _GOOD.replace("can_be_performed", "accepts").replace(
+        "    def perform(",
+        "    def describe(self, account: AccountProtocol) -> str: ...\n    def run(",
+    )
+    assert _problems(source) == ()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "    def has(self, a: A) -> bool: ...\n    def get(self, b: B) -> B: ...\n",
+        "    def has(self) -> bool: ...\n    def get(self) -> B: ...\n",
+        "    def has(self, a: A) -> bool: ...\n    def too(self, a: A) -> bool: ...\n",
+        "    def has(self, a: A) -> bool: ...\n    def _get(self, a: A) -> A: ...\n",
+        "    def _has(self, a: A) -> bool: ...\n    def get(self, a: A) -> A: ...\n",
+        "    def has(self, a) -> bool: ...\n    def get(self, a) -> A: ...\n",
+        "    def has(self, a: A): ...\n    def get(self, a: A) -> A: ...\n",
+        "    def has(self, a: A) -> list[A]: ...\n    def get(self, a: A) -> A: ...\n",
+        (
+            "    @property\n    def has(self) -> bool: ...\n"
+            "    def get(self, a: A) -> A: ...\n"
+        ),
+        (
+            "    @model_validator(mode='after')\n    def has(self, a: A) -> bool: ...\n"
+            "    def get(self, a: A) -> A: ...\n"
+        ),
+    ],
+    ids=[
+        "different-inputs",
+        "no-inputs",
+        "two-checks",
+        "private-execution",
+        "private-check",
+        "unannotated-inputs",
+        "unannotated-return",
+        "other-subscript-return",
+        "property",
+        "validator",
+    ],
+)
+def test_methods_that_are_not_a_check_and_execution_pair(body: str) -> None:
+    assert _reports(f"class C:\n{body}") == ()
+
+
+def test_a_protocol_is_not_an_action() -> None:
+    source = _GOOD.replace("(Action[_SchedulableAccount])", "(typing.Protocol)")
+    assert _reports(source) == ()
 
 
 @pytest.mark.parametrize("guard", ["TypeIs", "typing.TypeIs"])

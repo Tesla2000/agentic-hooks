@@ -2,28 +2,31 @@ import ast
 from collections import Counter
 from collections.abc import Sequence
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from agentic_hooks.classifier import SourceFile
 from agentic_hooks.hooks.stop_typeguard_actions._action_report import ActionReport
+from agentic_hooks.hooks.stop_typeguard_actions._action_shape import ActionShape
+from agentic_hooks.hooks.stop_typeguard_actions._action_shape_finder import (
+    ActionShapeFinder,
+)
 
 
 class ActionFinder(BaseModel):
     """Finds action classes and checks the mechanical parts of the brand pattern.
 
-    An action is a class that defines both `can_be_performed` and `perform`.
-    Abstract bases and generic bases (guarding a type parameter) are skipped.
+    An action is any class with a check and execution pair, so a class that
+    should use the pattern and does not yet is found too. Abstract checks,
+    generic bases (guarding a type parameter) and Protocols are skipped.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    guard_method: str = "can_be_performed"
-    action_method: str = "perform"
+    shape_finder: ActionShapeFinder = Field(default_factory=ActionShapeFinder)
+    protocol: str = "Protocol"
     brand_member: str = "__"
     unreachable: str = "Never"
-    guard: str = "TypeGuard"
     wrong_guard: str = "TypeIs"
-    abstract: str = "abstractmethod"
     new_type: str = "NewType"
     cast: str = "cast"
 
@@ -35,51 +38,54 @@ class ActionFinder(BaseModel):
         classes = tuple(
             node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
         )
-        actions = tuple(node for node in classes if self._is_action(node))
-        uses = Counter(self._find_guarded(action) for action in actions)
+        actions = tuple(
+            (node, shape)
+            for node in classes
+            if not self._is_protocol(node)
+            and (shape := self.shape_finder.find_shape(node)) is not None
+        )
+        uses = Counter(shape.check.proven_type for _, shape in actions)
         return tuple(
             ActionReport(
                 label=file.label,
-                name=action.name,
-                line=action.lineno,
-                source=self._render_source(action, classes),
+                name=node.name,
+                line=node.lineno,
+                source=self._render_source(node, shape, classes),
                 problems=self._find_problems(
-                    action, tree, classes, uses[self._find_guarded(action)]
+                    shape, tree, classes, uses[shape.check.proven_type]
                 ),
-                unbranded_ruled_out=self._is_unbranded_ruled_out(action, tree, classes),
+                unbranded_ruled_out=self._is_unbranded_ruled_out(shape, tree, classes),
             )
-            for action in actions
+            for node, shape in actions
         )
 
-    def _is_action(self, node: ast.ClassDef) -> bool:
-        check = self._find_method(node, self.guard_method)
-        return (
-            check is not None
-            and self._find_method(node, self.action_method) is not None
-            and not self._is_abstract(check)
-            and self._find_guarded(node) not in self._collect_type_parameters(node)
-        )
+    def _is_protocol(self, node: ast.ClassDef) -> bool:
+        return any(self._read_name(base) == self.protocol for base in node.bases)
 
     def _is_unbranded_ruled_out(
         self,
-        action: ast.ClassDef,
+        shape: ActionShape,
         tree: ast.Module,
         classes: Sequence[ast.ClassDef],
     ) -> bool:
-        """Whether the code alone shows a private brand, or no check to brand."""
-        guarded = self._find_guarded(action)
-        brand = self._find_class(classes, guarded)
-        private_brand = guarded.startswith("_") and (
-            self._is_new_type(tree, guarded)
+        """Whether the classifier has nothing to add on the brand.
+
+        True for a private brand, for a check that checks nothing, and for a
+        check without a type guard, which is reported as a problem already.
+        """
+        proven = shape.check.proven_type
+        brand = self._find_class(classes, proven)
+        private_brand = proven.startswith("_") and (
+            self._is_new_type(tree, proven)
             or (brand is not None and self._declares_member(brand))
         )
-        return private_brand or self._is_always_true(action)
+        return private_brand or not shape.check.guard or self._is_always_true(shape)
 
-    def _is_always_true(self, action: ast.ClassDef) -> bool:
-        check = self._find_method(action, self.guard_method)
-        statements = [] if check is None else check.body
+    def _is_always_true(self, shape: ActionShape) -> bool:
         body = [
-            statement for statement in statements if not isinstance(statement, ast.Expr)
+            statement
+            for statement in shape.check.node.body
+            if not isinstance(statement, ast.Expr)
         ]
         match body:
             case [ast.Return(value=ast.Constant(value=True))]:
@@ -89,82 +95,89 @@ class ActionFinder(BaseModel):
 
     def _find_problems(
         self,
-        action: ast.ClassDef,
+        shape: ActionShape,
         tree: ast.Module,
         classes: Sequence[ast.ClassDef],
         shared_by: int,
     ) -> tuple[str, ...]:
-        guarded = self._find_guarded(action)
+        proven = shape.check.proven_type
         found = (
-            self._find_guard_problem(action),
-            self._perform_problem(action, guarded),
-            self._find_brand_problem(guarded, classes, tree),
-            self._find_shared_problem(guarded, shared_by),
+            self._find_guard_problem(shape),
+            self._find_execution_problem(shape),
+            self._find_brand_problem(proven, classes, tree),
+            self._find_shared_problem(proven, shared_by),
         )
         return tuple(problem for problem in found if problem)
 
-    def _find_guard_problem(self, action: ast.ClassDef) -> str:
-        check = self._find_method(action, self.guard_method)
-        guard = None if check is None else self._guard(check)
-        if guard is None:
-            return "can_be_performed must return TypeGuard[<brand>]"
-        if self._read_guard_name(guard) == self.wrong_guard:
+    def _find_guard_problem(self, shape: ActionShape) -> str:
+        name = shape.check.node.name
+        if not shape.check.guard:
             return (
-                "can_be_performed returns TypeIs; use TypeGuard so the "
-                "negative branch is not narrowed"
+                f"{name} checks the input of {shape.execution.node.name} but "
+                "proves nothing to it; return TypeGuard[<brand>]"
+            )
+        if shape.check.guard == self.wrong_guard:
+            return (
+                f"{name} returns TypeIs; use TypeGuard so the negative branch "
+                "is not narrowed"
             )
         return ""
 
-    def _perform_problem(self, action: ast.ClassDef, guarded: str) -> str:
-        perform = self._find_method(action, self.action_method)
-        taken = "" if perform is None else self._read_first_parameter(perform)
-        if not guarded or taken == guarded:
+    @staticmethod
+    def _find_execution_problem(shape: ActionShape) -> str:
+        proven = shape.check.proven_type
+        taken = next(iter(shape.execution.inputs), "")
+        if not proven or taken == proven:
             return ""
         return (
-            f"perform takes `{taken or 'an unannotated input'}` but "
-            f"can_be_performed narrows to `{guarded}`"
+            f"{shape.execution.node.name} takes "
+            f"`{taken or 'an unannotated input'}` but {shape.check.node.name} "
+            f"narrows to `{proven}`"
         )
 
     def _find_brand_problem(
         self,
-        guarded: str,
+        proven: str,
         classes: Sequence[ast.ClassDef],
         tree: ast.Module,
     ) -> str:
-        if not guarded.isidentifier():
+        if not proven.isidentifier():
             return ""
-        brand = self._find_class(classes, guarded)
-        if self._is_new_type(tree, guarded):
-            return self._find_new_type_problem(guarded, tree)
+        brand = self._find_class(classes, proven)
+        if self._is_new_type(tree, proven):
+            return self._find_new_type_problem(proven, tree)
         if brand is None:
             return ""
-        if not guarded.startswith("_") or not self._declares_member(brand):
+        if not proven.startswith("_") or not self._declares_member(brand):
             return (
-                f"brand `{guarded}` must be private and declare "
+                f"brand `{proven}` must be private and declare "
                 f"`{self.brand_member}: {self.unreachable}` (a NewType brand "
                 "cannot wrap a Protocol, so a Protocol input needs this member)"
             )
-        if self._is_forged(tree, guarded):
-            return f"brand `{guarded}` is constructed or cast"
+        if self._is_forged(tree, proven):
+            return f"brand `{proven}` is constructed or cast"
         return ""
 
-    def _find_new_type_problem(self, guarded: str, tree: ast.Module) -> str:
-        if not guarded.startswith("_"):
-            return f"NewType brand `{guarded}` must be private"
-        if self._is_forged(tree, guarded):
-            return f"brand `{guarded}` is constructed or cast"
+    def _find_new_type_problem(self, proven: str, tree: ast.Module) -> str:
+        if not proven.startswith("_"):
+            return f"NewType brand `{proven}` must be private"
+        if self._is_forged(tree, proven):
+            return f"brand `{proven}` is constructed or cast"
         return ""
 
     @staticmethod
-    def _find_shared_problem(guarded: str, shared_by: int) -> str:
-        if guarded and shared_by > 1:
-            return f"brand `{guarded}` is shared by {shared_by} actions"
+    def _find_shared_problem(proven: str, shared_by: int) -> str:
+        if proven and shared_by > 1:
+            return f"brand `{proven}` is shared by {shared_by} actions"
         return ""
 
     def _render_source(
-        self, action: ast.ClassDef, classes: Sequence[ast.ClassDef]
+        self,
+        action: ast.ClassDef,
+        shape: ActionShape,
+        classes: Sequence[ast.ClassDef],
     ) -> str:
-        brand = self._find_class(classes, self._find_guarded(action))
+        brand = self._find_class(classes, shape.check.proven_type)
         parts = (action, brand) if brand is not None else (action,)
         return "\n\n".join(ast.unparse(part) for part in parts)
 
@@ -204,61 +217,6 @@ class ActionFinder(BaseModel):
                 and ast.unparse(call.args[0]) == name
             )
             for call in calls
-        )
-
-    def _find_guarded(self, action: ast.ClassDef) -> str:
-        check = self._find_method(action, self.guard_method)
-        guard = None if check is None else self._guard(check)
-        return "" if guard is None else ast.unparse(guard.slice)
-
-    def _guard(
-        self, method: ast.FunctionDef | ast.AsyncFunctionDef
-    ) -> ast.Subscript | None:
-        returns = method.returns
-        if isinstance(returns, ast.Subscript) and self._read_guard_name(returns) in {
-            self.guard,
-            self.wrong_guard,
-        }:
-            return returns
-        return None
-
-    def _read_guard_name(self, guard: ast.Subscript) -> str:
-        return self._read_name(guard.value)
-
-    def _read_first_parameter(
-        self, method: ast.FunctionDef | ast.AsyncFunctionDef
-    ) -> str:
-        parameters = (*method.args.posonlyargs, *method.args.args)[1:]
-        if not parameters or parameters[0].annotation is None:
-            return ""
-        return ast.unparse(parameters[0].annotation)
-
-    @staticmethod
-    def _find_method(
-        node: ast.ClassDef, name: str
-    ) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
-        return next(
-            (
-                child
-                for child in node.body
-                if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef)
-                and child.name == name
-            ),
-            None,
-        )
-
-    def _is_abstract(self, method: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-        return any(
-            self._read_name(decorator) == self.abstract
-            for decorator in method.decorator_list
-        )
-
-    @staticmethod
-    def _collect_type_parameters(node: ast.ClassDef) -> frozenset[str]:
-        return frozenset(
-            parameter.name
-            for parameter in node.type_params
-            if isinstance(parameter, ast.TypeVar | ast.ParamSpec | ast.TypeVarTuple)
         )
 
     def _read_name(self, node: ast.expr) -> str:
