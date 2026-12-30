@@ -11,12 +11,18 @@ from agentic_hooks.hooks.dto_method_check._return_narrowing_report import (
 
 
 class ReturnNarrowingFinder(BaseModel):
-    """Finds each method with a return annotation that is not already as narrow as it can be."""
+    """Finds each method with a return annotation that is not already as narrow as it can be.
+
+    ``perform`` of an ``Action`` subclass is left out. The action pattern fixes its
+    return type, and the branded action check holds it to that.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     decorator_name: DecoratorName = Field(default_factory=DecoratorName)
     exclusions: MethodExclusions = Field(default_factory=MethodExclusions)
+    action_base: str = "Action"
+    execution: str = "perform"
 
     def find_reports(self, file: SourceFile) -> tuple[ReturnNarrowingReport, ...]:
         try:
@@ -39,6 +45,16 @@ class ReturnNarrowingFinder(BaseModel):
             and method.returns is not None
             and not self._is_already_narrow(method.returns)
             and not self.exclusions.is_excluded(method)
+            and not (method.name == self.execution and self._is_action(node))
+        )
+
+    def _is_action(self, node: ast.ClassDef) -> bool:
+        return any(
+            self.decorator_name.find_name(
+                base.value if isinstance(base, ast.Subscript) else base
+            )
+            == self.action_base
+            for base in node.bases
         )
 
     def _is_already_narrow(self, annotation: ast.expr) -> bool:

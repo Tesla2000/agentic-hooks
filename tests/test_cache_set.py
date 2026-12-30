@@ -52,6 +52,19 @@ async def test_the_last_set_verdict_wins(tmp_path: Path) -> None:
     assert await _read_name(path, "x") == NameForm(verb=0.9)
 
 
+async def test_an_invalidated_verdict_is_a_miss_until_set_again(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "c.sqlite3"
+    await _cli(path, '{"verb": 0.4}').cli_cmd()
+    hide = _cli(path, "").model_copy(update={"invalidation": True})
+    await hide.cli_cmd()
+    assert capsys.readouterr().out.endswith("Invalidated\n")
+    assert await _read_name(path, "x") is None
+    await _cli(path, '{"verb": 0.9}').cli_cmd()
+    assert await _read_name(path, "x") == NameForm(verb=0.9)
+
+
 async def test_a_verdict_that_does_not_fit_the_model_exits_one(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

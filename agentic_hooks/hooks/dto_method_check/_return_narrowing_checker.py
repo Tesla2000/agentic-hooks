@@ -24,7 +24,8 @@ from agentic_hooks.hooks.dto_method_check._return_narrowing_verdicts import (
 )
 
 RETURN_NARROWING_INSTRUCTION = (
-    "In the Python method below, is the criteria true of its return annotation?"
+    "Does the Python method below always return a more specific type than its "
+    "return annotation says?"
 )
 
 

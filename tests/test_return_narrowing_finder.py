@@ -29,6 +29,24 @@ def test_a_method_with_a_widenable_return_is_reported(method: str) -> None:
     assert "class C" not in report.source
 
 
+@pytest.mark.parametrize(
+    "base", ["Action", "Action[_Proven]", "actions.Action[_Proven]"]
+)
+def test_perform_of_an_action_is_not_reported(base: str) -> None:
+    method = "    def perform(self) -> Account:\n        return 1\n"
+    source = SourceFile("m.py", f"class C({base}):\n{method}")
+    assert ReturnNarrowingFinder().find_reports(source) == ()
+
+
+@pytest.mark.parametrize(
+    "header",
+    ["class C(Action):\n    def build", "class C(Service[Action]):\n    def perform"],
+)
+def test_other_methods_are_still_reported(header: str) -> None:
+    source = SourceFile("m.py", f"{header}(self) -> Account:\n        return 1\n")
+    assert len(ReturnNarrowingFinder().find_reports(source)) == 1
+
+
 def test_the_report_names_the_file_and_the_annotation() -> None:
     (report,) = ReturnNarrowingFinder().find_reports(
         _in_class("    def is_capital(self) -> bool:\n        return True\n")

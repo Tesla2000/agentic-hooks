@@ -19,7 +19,9 @@ class CacheSetCli(BaseSettings, ABC):
     kind of cache brings its own command and nothing here changes.
     """
 
-    model_config = SettingsConfigDict(cli_kebab_case=True, cli_prog_name="put_manually")
+    model_config = SettingsConfigDict(
+        cli_kebab_case=True, cli_prog_name="put_manually", cli_implicit_flags=True
+    )
 
     model_provider: ImportString[InstanceOf[type[ModelProvider[BaseModel]]]] = Field(
         description="Import path of the check's provider, such as "
@@ -29,22 +31,32 @@ class CacheSetCli(BaseSettings, ABC):
         description="The namespace the check stores under, such as NameForm."
     )
     source: str = Field(description="What the check asks about.")
-    verdict: str = Field(description="The new answer as JSON of the verdict model.")
+    verdict: str = Field(
+        default="", description="The new answer as JSON of the verdict model."
+    )
+    invalidation: bool = Field(
+        default=False,
+        description="Hide the stored answer, so the check asks again.",
+    )
 
     @abstractmethod
     def create_cache(self) -> CacheProtocol[BaseModel]:
         """Builds the cache from this command's options."""
 
     async def cli_cmd(self) -> None:
-        """Puts the verdict into the cache and prints what is stored."""
+        """Puts the verdict into the cache, or hides the one that is there."""
         cache = self.create_cache()
-        try:
-            value = cache.model_provider.get_model().model_validate_json(self.verdict)
-        except ValidationError as exc:
-            sys.stdout.write(f"Failed: {exc}\n")
-            sys.exit(1)
+        value = None
+        if not self.invalidation:
+            try:
+                model = cache.model_provider.get_model()
+                value = model.model_validate_json(self.verdict)
+            except ValidationError as exc:
+                sys.stdout.write(f"Failed: {exc}\n")
+                sys.exit(1)
         failure = await cache.put(SourceFile(label="manual", source=self.source), value)
         if isinstance(failure, CacheFailure):
             sys.stdout.write(f"Failed: {failure.reason}\n")
             sys.exit(1)
-        sys.stdout.write(f"{value.model_dump_json()}\n")
+        stored = "Invalidated" if value is None else value.model_dump_json()
+        sys.stdout.write(f"{stored}\n")
