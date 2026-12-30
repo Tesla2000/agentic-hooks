@@ -95,9 +95,14 @@ class PostgresCache[Value: BaseModel](BaseModel):
         fetched = iter(shared)
         return tuple(next(fetched) if value is None else value for value in copied)
 
-    async def put(self, file: SourceFile, value: Value) -> None | CacheFailure:
-        """The shared database first, so the copy never holds what it does not."""
-        failure = await self._write(file, value.model_dump_json())
+    async def put(self, file: SourceFile, value: Value | None) -> None | CacheFailure:
+        """The shared database first, so the copy never holds what it does not.
+
+        ``None`` hides what is stored: an empty entry is a miss.
+        """
+        failure = await self._write(
+            file, "" if value is None else value.model_dump_json()
+        )
         if failure is not None:
             return failure
         return await self.local_copy.put(file, value)

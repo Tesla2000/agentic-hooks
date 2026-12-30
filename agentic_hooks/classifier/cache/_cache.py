@@ -60,8 +60,9 @@ class Cache[Value: BaseModel](BaseModel, ABC):
         async with slots:
             return await self._read(file)
 
-    async def put(self, file: SourceFile, value: Value) -> None | CacheFailure:
-        return await self._write(file, value.model_dump_json())
+    async def put(self, file: SourceFile, value: Value | None) -> None | CacheFailure:
+        """``None`` hides what is stored: an empty entry is a miss."""
+        return await self._write(file, "" if value is None else value.model_dump_json())
 
     @abstractmethod
     async def _read(self, file: SourceFile) -> str | None | CacheFailure: ...

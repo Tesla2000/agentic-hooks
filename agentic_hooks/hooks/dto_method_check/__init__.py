@@ -7,7 +7,6 @@ from ._decorator_name import DecoratorName
 from ._file_checker import FileChecker
 from ._file_criteria import FILE_INSTRUCTION, FileCriteria
 from ._parameter_widening_criteria import ParameterWideningCriteria
-from ._return_narrowing_criteria import ReturnNarrowingCriteria
 from ._validator_criteria import ValidatorCriteria
 
 __all__ = [
@@ -21,6 +20,5 @@ __all__ = [
     "FileChecker",
     "FileCriteria",
     "ParameterWideningCriteria",
-    "ReturnNarrowingCriteria",
     "ValidatorCriteria",
 ]

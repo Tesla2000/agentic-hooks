@@ -123,6 +123,16 @@ async def test_every_write_adds_an_event_and_the_latest_wins(
     assert await read_one(other, _FILE) is None
 
 
+async def test_an_invalidated_value_is_hidden_and_keeps_its_events(
+    database: PostgresDatabase,
+) -> None:
+    cache = _cache()
+    await cache.put(_FILE, _Value(text="v"))
+    assert await cache.put(_FILE, None) is None
+    assert await read_one(cache, _FILE) is None
+    assert len(database.rows) == 2
+
+
 async def test_many_files_are_read_over_one_connection(
     database: PostgresDatabase, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

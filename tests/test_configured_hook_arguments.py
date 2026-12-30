@@ -10,9 +10,6 @@ from agentic_hooks.hooks.dto_method_check._dto_method_checker import DtoMethodCh
 from agentic_hooks.hooks.dto_method_check._parameter_widening_checker import (
     ParameterWideningChecker,
 )
-from agentic_hooks.hooks.dto_method_check._return_narrowing_checker import (
-    ReturnNarrowingChecker,
-)
 from agentic_hooks.hooks.dto_method_check._validator_checker import ValidatorChecker
 from agentic_hooks.hooks.factory import HookFactory
 from agentic_hooks.hooks.pre_edit_dto_methods import PreEditDtoHook
@@ -34,16 +31,12 @@ class TestConfiguredFromHookArguments:
         assert [type(checker) for checker in checkers] == [
             DtoMethodChecker,
             ValidatorChecker,
-            ReturnNarrowingChecker,
             ParameterWideningChecker,
         ]
         for checker in checkers:
             assert isinstance(
                 checker,
-                DtoMethodChecker
-                | ValidatorChecker
-                | ReturnNarrowingChecker
-                | ParameterWideningChecker,
+                DtoMethodChecker | ValidatorChecker | ParameterWideningChecker,
             )
             assert_configured(checker.classifier)
 
@@ -56,10 +49,7 @@ class TestConfiguredFromHookArguments:
         for checker in hook.checker.checkers:
             assert isinstance(
                 checker,
-                DtoMethodChecker
-                | ValidatorChecker
-                | ReturnNarrowingChecker
-                | ParameterWideningChecker,
+                DtoMethodChecker | ValidatorChecker | ParameterWideningChecker,
             )
             assert_configured(checker.classifier)
 
@@ -82,10 +72,7 @@ class TestConfiguredFromHookArguments:
         for checker in hook.checker.checkers:
             assert isinstance(
                 checker,
-                DtoMethodChecker
-                | ValidatorChecker
-                | ReturnNarrowingChecker
-                | ParameterWideningChecker,
+                DtoMethodChecker | ValidatorChecker | ParameterWideningChecker,
             )
             classifier = checker.classifier
             assert isinstance(classifier, LunaClassifier)
@@ -95,7 +82,6 @@ class TestConfiguredFromHookArguments:
         assert namespaces == [
             "FileCriteria",
             "FileCriteria",
-            "ReturnNarrowingVerdicts",
             "ParameterWideningVerdicts",
         ]
 
