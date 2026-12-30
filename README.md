@@ -75,7 +75,7 @@ Every hook is configured by a JSON object whose `type` names the hook. The table
 | [`pre_edit_name_hook`](#pre_edit_name_hook) | PreToolUse, edits | Blocks method names that are not verb-based, and class, field and property names that are not nouns |
 | [`stop_name_hook`](#stop_name_hook) | Stop | The name check on every changed Python file |
 | [`precommit_gate`](#precommit_gate) | Stop | Runs pre-commit on the changed files |
-| [`stop_pytest_hook`](#stop_pytest_hook) | Stop | Runs the pytest suite |
+| [`stop_pytest_hook`](#stop_pytest_hook) | Stop | Runs the unit and architecture tests |
 | [`unit_test_gate`](#unit_test_gate) | Stop | Runs the unit tests in implementation sessions |
 | [`stop_dto_hook`](#stop_dto_hook) | Stop | The DTO check on every changed Python file |
 | [`stop_branded_actions_hook`](#stop_branded_actions_hook) | Stop | Reviews the branded type guard pattern of changed action classes |
@@ -179,7 +179,7 @@ Stop gate. It runs `uv run pre-commit run --files <changed files>` (`command`, w
 
 ### stop_pytest_hook
 
-Stop gate. It runs the project's test suite, `uv run pytest -q` by default (`command`). It skips when `uv` is not installed. The tail of the failing output goes back to Claude.
+Stop gate. It runs the tests marked `unit` or `architecture`, `uv run pytest -q -m "unit or architecture"` by default (`command`). Unmarked tests do not run. It skips when `uv` is not installed. The tail of the failing output goes back to Claude.
 
 ```json
 {"type": "stop_pytest_hook", "command": ["uv", "run", "pytest", "-q", "-x"]}

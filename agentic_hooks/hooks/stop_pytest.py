@@ -2,13 +2,13 @@
 # requires-python = ">=3.12"
 # dependencies = ["pydantic-settings>=2"]
 # ///
-"""Stop hook: run the project's pytest suite before Claude stops.
+"""Stop hook: run the unit and architecture tests before Claude stops.
 
 Skips when uv is not installed. While the suite fails, the stop is blocked and
 the tail of the output is fed back, through the shared StopCheckpoint retry limit.
 STOP_PYTEST__COMMAND is a JSON list, e.g. ["uv", "run", "pytest", "-q"].
-A project with no tests passes: pytest exits with ``no_tests_code`` (5) when it
-collects nothing.
+Only tests marked ``unit`` or ``architecture`` run. A project with none of them
+passes: pytest exits with ``no_tests_code`` (5) when it selects nothing.
 """
 
 from typing import Literal
@@ -22,7 +22,8 @@ from agentic_hooks.hooks.stop_gate import StopCheckpoint
 
 class PytestStopHook(StopCheckpoint):
     invocation: tuple[str, ...] = Field(
-        default=("uv", "run", "pytest", "-q"), alias="command"
+        default=("uv", "run", "pytest", "-q", "-m", "unit or architecture"),
+        alias="command",
     )
     required_program: str = "uv"
     success_code: int = 0

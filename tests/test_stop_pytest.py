@@ -13,7 +13,8 @@ def _hook(tmp_path: Path, runner: ScriptedRunner) -> PytestStopHook:
 async def test_passing_suite_passes_the_gate(tmp_path: Path) -> None:
     runner = ScriptedRunner(responder=lambda command: ok("1 passed"))
     assert await _hook(tmp_path, runner).run(payloads.stop()) == ClaudeExitCode.SUCCESS
-    assert runner.calls == [(("uv", "run", "pytest", "-q"), tmp_path, None)]
+    command = ("uv", "run", "pytest", "-q", "-m", "unit or architecture")
+    assert runner.calls == [(command, tmp_path, None)]
 
 
 async def test_a_project_with_no_tests_passes_the_gate(tmp_path: Path) -> None:

@@ -10,9 +10,6 @@
       },
       {
         "type": "stop_pytest_hook"
-      },
-      {
-        "type": "unit_test_gate"
       }
     ]
   },
