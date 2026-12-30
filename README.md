@@ -251,7 +251,7 @@ PreToolUse on `AskUserQuestion`. Inside a container it rewrites container paths 
 ## Code-shape checks
 
 - `public_class_hook` (PreToolUse, edits) blocks an edit that leaves a module with more than one public class.
-- `pre_edit_dto_hook` (PreToolUse, edits) and `stop_dto_hook` (Stop) run the DTO method check. It blocks a data class (DTO) that defines methods, and a `@model_validator` that the classifier says could be written as type hints (a `Literal` or union, an `Annotated` constraint, or a narrower subclass). A validator that needs runtime logic passes. The return check blocks a method whose annotation is an abstract type such as `Sequence[str]` while it always returns one concrete type such as a `list`, so the concrete type would be correct. It skips `perform` of an `Action` subclass, whose return type the action pattern fixes. The parameter check blocks a concrete container parameter such as `list[int]` that the body only reads, so an abstract type such as `Iterable[int]` would accept more callers. Overloads, abstract methods and stubs (a body of `...`, `pass`, a docstring or `raise NotImplementedError`) are never reported, and neither are `self` and `cls`. The two method checks ask about each method on its own, one request per method, cached under their verdict model's name, so one method's answer never decides for another method in the file. The other checks in this list share one request per file.
+- `pre_edit_dto_hook` (PreToolUse, edits) and `stop_dto_hook` (Stop) run the DTO method check. It blocks a data class (DTO) that defines methods, and a `@model_validator` that the classifier says could be written as type hints (a `Literal` or union, an `Annotated` constraint, or a narrower subclass). A validator that needs runtime logic passes. The parameter check blocks a concrete container parameter such as `list[int]` that the body only reads, so an abstract type such as `Iterable[int]` would accept more callers. Overloads, abstract methods and stubs (a body of `...`, `pass`, a docstring or `raise NotImplementedError`) are never reported, and neither are `self` and `cls`. The two method checks ask about each method on its own, one request per method, cached under their verdict model's name, so one method's answer never decides for another method in the file. The other checks in this list share one request per file.
 - `stop_branded_actions_hook` (Stop) runs the branded-action review described above. It reuses the cache of the DTO check: the request for a file already carries the action verdicts.
 - Files under `tests/` are exempt from these checks.
 
@@ -291,10 +291,9 @@ The cache is built the way a check builds its own, so any check works, including
 | --- | --- | --- |
 | names | `agentic_hooks.hooks.name_check.NameFormProvider` | `NameForm` |
 | classes, validators and actions | `agentic_hooks.hooks.dto_method_check.FileCriteria` | `FileCriteria` |
-| return narrowing | `agentic_hooks.hooks.dto_method_check.ReturnNarrowingCriteria` | `ReturnNarrowingVerdicts` |
 | parameter widening | `agentic_hooks.hooks.dto_method_check.ParameterWideningCriteria` | `ParameterWideningVerdicts` |
 
-For `names`, `--source` is the bare identifier. For classes, validators and actions it is the whole file, and `--verdict` holds all of `data`, `hints`, `redundant_check`, `incomplete_check` and `unbranded`. For the two method checks, `--source` is one method's source, as the check sees it, and `--verdict` holds `narrowable` or `widenable`.
+For `names`, `--source` is the bare identifier. For classes, validators and actions it is the whole file, and `--verdict` holds all of `data`, `hints`, `redundant_check`, `incomplete_check` and `unbranded`. For parameter widening, `--source` is one method's source, as the check sees it, and `--verdict` holds `widenable`.
 
 | Option | Meaning |
 | --- | --- |

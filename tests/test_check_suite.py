@@ -7,9 +7,6 @@ from agentic_hooks.hooks.dto_method_check._dto_method_checker import DtoMethodCh
 from agentic_hooks.hooks.dto_method_check._parameter_widening_checker import (
     ParameterWideningChecker,
 )
-from agentic_hooks.hooks.dto_method_check._return_narrowing_checker import (
-    ReturnNarrowingChecker,
-)
 from agentic_hooks.hooks.dto_method_check._validator_checker import ValidatorChecker
 from agentic_hooks.hooks.dto_method_check._validator_verdicts import ValidatorVerdicts
 from tests.dto_sources import DTO, PLAIN, VALIDATED
@@ -36,7 +33,6 @@ class TestCheckSuite:
         assert kinds == [
             DtoMethodChecker,
             ValidatorChecker,
-            ReturnNarrowingChecker,
             ParameterWideningChecker,
         ]
 

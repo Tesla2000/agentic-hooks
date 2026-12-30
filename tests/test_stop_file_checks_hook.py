@@ -8,9 +8,6 @@ from agentic_hooks.hooks.dto_method_check._dto_method_checker import DtoMethodCh
 from agentic_hooks.hooks.dto_method_check._parameter_widening_checker import (
     ParameterWideningChecker,
 )
-from agentic_hooks.hooks.dto_method_check._return_narrowing_checker import (
-    ReturnNarrowingChecker,
-)
 from agentic_hooks.hooks.dto_method_check._validator_checker import ValidatorChecker
 from agentic_hooks.hooks.factory import HookFactory
 from agentic_hooks.hooks.stop_file_checks import FileChecksStopHook
@@ -34,7 +31,6 @@ class TestFileChecksStopHook:
         assert [type(checker) for checker in dto_suite.checkers] == [
             DtoMethodChecker,
             ValidatorChecker,
-            ReturnNarrowingChecker,
             ParameterWideningChecker,
         ]
         assert isinstance(actions, BrandedReviewChecker)

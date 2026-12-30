@@ -27,7 +27,6 @@ _SCORES = {
     "redundant_check": 0.0,
     "incomplete_check": 0.0,
     "unbranded": 0.0,
-    "narrowable": 0.0,
     "widenable": 0.0,
 }
 
@@ -154,7 +153,7 @@ async def test_any_cache_and_any_classifier_work_together(
 
     assert await hook.run(payload) == ClaudeExitCode.BLOCKING_ERROR
     assert "Resources" in capsys.readouterr().err
-    assert (classifier.used(), cache.used()) == (2, 2)
+    assert (classifier.used(), cache.used()) == (1, 1)
 
     assert await hook.run(payload) == ClaudeExitCode.BLOCKING_ERROR
-    assert (classifier.used(), cache.used()) == (2, 2)
+    assert (classifier.used(), cache.used()) == (1, 1)

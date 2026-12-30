@@ -57,6 +57,7 @@ def test_self_is_never_reported_even_when_annotated() -> None:
         "    @abstractmethod\n    def f(self, x: list[int]) -> int:\n        return 1\n",
         "    @overload\n    def f(self, x: list[int]) -> int: ...\n",
         "    def f(self, x: list[int]) -> None:\n        pass\n",
+        "    def f(self, x: int) -> int:\n        raise NotImplementedError\n",
     ],
 )
 def test_a_method_with_nothing_to_widen_is_not_reported(method: str) -> None:
