@@ -3,6 +3,7 @@ from ._action_verdicts import ActionVerdicts
 from ._check_suite import CheckSuite
 from ._class_criteria import ClassCriteria
 from ._classifier_file_checker import ClassifierFileChecker
+from ._decorator_name import DecoratorName
 from ._file_checker import FileChecker
 from ._file_criteria import FILE_INSTRUCTION, FileCriteria
 from ._parameter_widening_criteria import ParameterWideningCriteria
@@ -16,6 +17,7 @@ __all__ = [
     "CheckSuite",
     "ClassCriteria",
     "ClassifierFileChecker",
+    "DecoratorName",
     "FileChecker",
     "FileCriteria",
     "ParameterWideningCriteria",

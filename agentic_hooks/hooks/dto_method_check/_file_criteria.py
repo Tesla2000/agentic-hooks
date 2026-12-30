@@ -7,8 +7,8 @@ from agentic_hooks.hooks.dto_method_check._validator_criteria import (
 
 FILE_INSTRUCTION = (
     "In the Python file below, is the criteria true of any class that defines "
-    "methods, of any @model_validator method, or of any class with "
-    "can_be_performed and perform methods?"
+    "methods, of any @model_validator method, or of any class that pairs a "
+    "method validating an input with a method executing on that input?"
 )
 
 

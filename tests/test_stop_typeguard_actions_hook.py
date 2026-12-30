@@ -28,7 +28,7 @@ class TestTypeguardActionsStopHook:
             project=tmp_path, state_dir=tmp_path / "state", checker=checker
         )
         assert await hook.run(payloads.stop()) == ClaudeExitCode.BLOCKING_ERROR
-        assert "must return TypeGuard" in hook.files("s1", "log").read_text()
+        assert "return TypeGuard[<brand>]" in hook.files("s1", "log").read_text()
 
     async def test_no_actions_pass_the_gate(self, tmp_path: Path) -> None:
         git(tmp_path, "init", "-q")
