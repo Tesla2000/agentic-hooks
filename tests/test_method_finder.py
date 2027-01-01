@@ -94,3 +94,32 @@ def test_source_with_null_bytes_has_no_reports() -> None:
 
 def test_test_modules_have_no_reports() -> None:
     assert MethodFinder().find_reports(SourceFile("test_m.py", _VALUE_HOLDER)) == ()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "return self.model_copy(update={'x': x})",
+        '"""Sets x."""\n        return self.model_copy(update={"x": x})',
+    ],
+)
+def test_copy_returning_self_is_allowed(body: str) -> None:
+    source = f"class A:\n    def with_x(self, x: int) -> Self:\n        {body}\n"
+    assert _reports(source) == ()
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        "def run(self) -> Self:\n        return self",
+        "def run(self) -> Self:\n        return other.model_copy(update={})",
+        "def run(self) -> Self:\n        return self.model_copy()",
+        "def run(self) -> Self:\n        log()\n        return self.model_copy(update={})",
+        "def run(self) -> A:\n        return self.model_copy(update={})",
+        "def run(self):\n        return self.model_copy(update={})",
+        "@classmethod\n    def run(cls) -> Self:\n        return self.model_copy(update={})",
+        "async def run(self) -> Self:\n        return self.model_copy(update={})",
+    ],
+)
+def test_anything_more_than_a_copy_is_reported(method: str) -> None:
+    assert len(_reports(f"class A:\n    {method}\n")) == 1

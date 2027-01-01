@@ -78,7 +78,37 @@ class MethodFinder(BaseModel):
     def _is_forbidden(self, method: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
         if method.name.startswith("__") and method.name.endswith("__"):
             return False
+        if self._is_copy_method(method):
+            return False
         return not any(
             self.decorator_name.find_name(decorator) in self.allowed_decorators
             for decorator in method.decorator_list
         )
+
+    def _is_copy_method(self, method: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+        """``-> Self`` that only returns ``self.model_copy(update=...)``."""
+        if (
+            not isinstance(method, ast.FunctionDef)
+            or method.decorator_list
+            or method.returns is None
+            or self.decorator_name.find_name(method.returns) != "Self"
+        ):
+            return False
+        body = method.body
+        if ast.get_docstring(method) is not None:
+            body = body[1:]
+        match body:
+            case [
+                ast.Return(
+                    value=ast.Call(
+                        func=ast.Attribute(
+                            value=ast.Name(id="self"), attr="model_copy"
+                        ),
+                        args=[],
+                        keywords=[ast.keyword(arg="update")],
+                    )
+                )
+            ]:
+                return True
+            case _:
+                return False
