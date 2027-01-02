@@ -56,5 +56,5 @@ class DtoMethodChecker(ClassifierFileChecker[ClassMethodReport, ClassVerdicts]):
             "Move the behaviour into a service class. Allowed on a data "
             "class: dunders, @property (incl. setter/deleter, "
             "cached_property), @computed_field, @field_validator, "
-            "@model_validator.\n"
+            "@model_validator, and any method annotated -> Self.\n"
         )

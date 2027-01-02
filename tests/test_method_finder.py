@@ -94,3 +94,25 @@ def test_source_with_null_bytes_has_no_reports() -> None:
 
 def test_test_modules_have_no_reports() -> None:
     assert MethodFinder().find_reports(SourceFile("test_m.py", _VALUE_HOLDER)) == ()
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        "def run(self) -> Self:\n        return self.model_copy(update={})",
+        "def run(self) -> typing.Self:\n        log()\n        return self",
+        "@classmethod\n    def run(cls) -> Self:\n        return cls()",
+        "@staticmethod\n    def run() -> Self:\n        return A()",
+        "async def run(self) -> Self:\n        return self",
+    ],
+)
+def test_methods_returning_self_are_allowed(method: str) -> None:
+    assert _reports(f"class A:\n    {method}\n") == ()
+
+
+@pytest.mark.parametrize(
+    "returns", ["", " -> A", " -> Self | None", " -> tuple[Self, ...]"]
+)
+def test_other_return_types_are_reported(returns: str) -> None:
+    source = f"class A:\n    def run(self){returns}:\n        return self\n"
+    assert len(_reports(source)) == 1

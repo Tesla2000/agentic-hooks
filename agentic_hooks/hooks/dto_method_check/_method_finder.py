@@ -78,7 +78,17 @@ class MethodFinder(BaseModel):
     def _is_forbidden(self, method: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
         if method.name.startswith("__") and method.name.endswith("__"):
             return False
+        if self._returns_self(method):
+            return False
         return not any(
             self.decorator_name.find_name(decorator) in self.allowed_decorators
             for decorator in method.decorator_list
         )
+
+    def _returns_self(self, method: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+        """Annotated ``-> Self``, such as a copy or an alternative constructor."""
+        match method.returns:
+            case ast.Name(id="Self") | ast.Attribute(attr="Self"):
+                return True
+            case _:
+                return False
