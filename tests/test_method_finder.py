@@ -97,29 +97,22 @@ def test_test_modules_have_no_reports() -> None:
 
 
 @pytest.mark.parametrize(
-    "body",
+    "method",
     [
-        "return self.model_copy(update={'x': x})",
-        '"""Sets x."""\n        return self.model_copy(update={"x": x})',
+        "def run(self) -> Self:\n        return self.model_copy(update={})",
+        "def run(self) -> typing.Self:\n        log()\n        return self",
+        "@classmethod\n    def run(cls) -> Self:\n        return cls()",
+        "@staticmethod\n    def run() -> Self:\n        return A()",
+        "async def run(self) -> Self:\n        return self",
     ],
 )
-def test_copy_returning_self_is_allowed(body: str) -> None:
-    source = f"class A:\n    def with_x(self, x: int) -> Self:\n        {body}\n"
-    assert _reports(source) == ()
+def test_methods_returning_self_are_allowed(method: str) -> None:
+    assert _reports(f"class A:\n    {method}\n") == ()
 
 
 @pytest.mark.parametrize(
-    "method",
-    [
-        "def run(self) -> Self:\n        return self",
-        "def run(self) -> Self:\n        return other.model_copy(update={})",
-        "def run(self) -> Self:\n        return self.model_copy()",
-        "def run(self) -> Self:\n        log()\n        return self.model_copy(update={})",
-        "def run(self) -> A:\n        return self.model_copy(update={})",
-        "def run(self):\n        return self.model_copy(update={})",
-        "@classmethod\n    def run(cls) -> Self:\n        return self.model_copy(update={})",
-        "async def run(self) -> Self:\n        return self.model_copy(update={})",
-    ],
+    "returns", ["", " -> A", " -> Self | None", " -> tuple[Self, ...]"]
 )
-def test_anything_more_than_a_copy_is_reported(method: str) -> None:
-    assert len(_reports(f"class A:\n    {method}\n")) == 1
+def test_other_return_types_are_reported(returns: str) -> None:
+    source = f"class A:\n    def run(self){returns}:\n        return self\n"
+    assert len(_reports(source)) == 1
