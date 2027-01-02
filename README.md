@@ -137,12 +137,10 @@ PreToolUse on edits, for `.py` files outside `tests/`. It blocks an edit that le
 
 ### pre_edit_detectors_hook
 
-PreToolUse on edits, for `.py` files outside `tests/`. It passes the source the edit would leave behind to the `any-hook` executable (`--check-stdin-as <path>`), which runs these per-file detectors of `any-hook`: `arbitrary-types-allowed-check`, `class-var-without-default-check`, `comment-detector`, `field-validator-check`, `forbidden-functions`, `instance-of-pydantic-model-detector`, `leaky-mapping-typing`, `local-imports`, `mark-any`, `multiple-public-classes-check`, `static-method-class-reference`, `test-if-checker`. The options of each detector come from the `any-hook` entry of the project's `.pre-commit-config.yaml`. Rewriting modifiers (such as `remove-f-prefix` or `typing-to-builtin`) are left to pre-commit, which applies their fixes; an edit check would block on them. `check-untracked` and `small-package-check` judge other files, so they stay with pre-commit too. Nothing is written to disk. The executable is looked up in `executable_directories` (default `.venv/bin` under the project) and then on `PATH`. When the check cannot run (no executable, no config or no `any-hook` entry in it, a run that fails or times out after `timeout`, default 30 s), the edit is blocked with the reason. A finding blocks the edit with the detector output. Because the whole resulting file is checked, an existing finding blocks any edit to that file.
-
-`any-hook` itself has no stdin mode, so the shipped config points at the `tools/any-hook-check-stdin` wrapper. It needs `any-hook` on `PATH` or in the project's `.venv/bin`, for example as a dev dependency.
+PreToolUse on edits, for `.py` files outside `tests/`. It passes the source the edit would leave behind to the `any-hook` executable (`--check-stdin-as <path>`), which runs these per-file detectors of `any-hook`: `arbitrary-types-allowed-check`, `class-var-without-default-check`, `comment-detector`, `field-validator-check`, `forbidden-functions`, `instance-of-pydantic-model-detector`, `leaky-mapping-typing`, `local-imports`, `mark-any`, `multiple-public-classes-check`, `static-method-class-reference`, `test-if-checker`. The options of each detector come from the `any-hook` entry of the project's `.pre-commit-config.yaml`. Rewriting modifiers (such as `remove-f-prefix` or `typing-to-builtin`) are left to pre-commit, which applies their fixes; an edit check would block on them. `check-untracked` and `small-package-check` judge other files, so they stay with pre-commit too. Nothing is written to disk. The executable is looked up in `executable_directories` (default `.venv/bin` under the project) and then on `PATH`. When the project's `.pre-commit-config.yaml` pins a `rev` of `any-hook` and `executable` is left at its default, that release is run through `uvx`, so edits are judged by the same version as commits; the first run of a newly pinned release builds it. Without a pin the installed executable is used, and a project with no `any-hook` entry has nothing to check. When the check cannot run (no executable, or a run that fails or times out after `timeout`, default 30 s, 300 s in the shipped config), the edit is blocked with the reason. A finding blocks the edit with the detector output. Because the whole resulting file is checked, an existing finding blocks any edit to that file.
 
 ```json
-{"type": "pre_edit_detectors_hook", "executable": "any-hook-check-stdin", "executable_directories": [".claude/shared/hooks/tools"], "timeout": 30}
+{"type": "pre_edit_detectors_hook", "timeout": 300}
 ```
 
 ### pre_edit_dto_hook
@@ -219,10 +217,10 @@ Stop gate. It runs what `stop_dto_hook` and `stop_branded_actions_hook` run, one
 
 ### stop_class_var_without_default_hook
 
-Stop gate. The `class-var-without-default-check` detector of `any-hook` on every changed Python file outside `tests/`. It flags a class-level `ClassVar` annotation with no value, which creates no attribute at runtime, while type checkers treat the name as defined. Protocol classes are exempt. It runs the `any-hook` executable (`executable`, looked up in `executable_directories` and then on `PATH`) with `--modifiers` set to this detector only (`modifiers`). It passes when nothing changed, when the executable is not found, or when it cannot run. It fails the gate with the detector output when it reports findings.
+Stop gate. The `class-var-without-default-check` detector of `any-hook` on every changed Python file outside `tests/`. It flags a class-level `ClassVar` annotation with no value, which creates no attribute at runtime, while type checkers treat the name as defined. Protocol classes are exempt. It runs the release of `any-hook` that the project pins, and otherwise the `any-hook` executable (`executable`, looked up in `executable_directories` and then on `PATH`), with `--modifiers` set to this detector only (`modifiers`). It passes when nothing changed, when the executable is not found, or when it cannot run. It fails the gate with the detector output when it reports findings.
 
 ```json
-{"type": "stop_class_var_without_default_hook", "timeout": 60}
+{"type": "stop_class_var_without_default_hook", "timeout": 300}
 ```
 
 ### parallel_runner_hook

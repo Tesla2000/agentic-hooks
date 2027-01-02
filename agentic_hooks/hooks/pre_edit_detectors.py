@@ -6,7 +6,8 @@
 
 The detectors and their settings come from the ``any-hook`` entry of the
 project's ``.pre-commit-config.yaml``. The source the edit would leave behind is
-passed to the executable on stdin, so nothing is written to disk. When the check
+passed to the executable on stdin, so nothing is written to disk. The release the
+config pins is run, and the installed executable when it pins none. When the check
 cannot run (no executable, timeout, unexpected exit code), the edit is blocked.
 """
 
@@ -17,6 +18,7 @@ from pydantic import Field
 from agentic_hooks.hooks._command_runner import CommandRunner
 from agentic_hooks.hooks._edit_hook import EditHook
 from agentic_hooks.hooks._executable_finder import ExecutableFinder
+from agentic_hooks.hooks._pinned_any_hook import PinnedAnyHook
 
 _VIOLATIONS_EXIT_CODE = 2
 
@@ -28,27 +30,36 @@ class PreEditDetectorsHook(EditHook):
     timeout: float = 30
     runner: CommandRunner = Field(default_factory=CommandRunner)
     finder: ExecutableFinder = Field(default_factory=ExecutableFinder)
+    release: PinnedAnyHook = Field(default_factory=PinnedAnyHook)
 
     async def _check(self, path: Path, source: str) -> str:
         project = self.exclusions.project_paths.project
-        found = self.finder.find(
-            self.executable,
-            tuple(project / directory for directory in self.executable_directories),
+        command = (
+            self.release.find_command(project, self.finder)
+            if self.executable == "any-hook"
+            else None
         )
-        if found is None:
-            return self._render_not_checked(path, f"{self.executable} was not found")
+        if command is None:
+            found = self.finder.find(
+                self.executable,
+                tuple(project / directory for directory in self.executable_directories),
+            )
+            if found is None:
+                reason = f"{self.executable} was not found"
+                return self._render_not_checked(path, reason)
+            command = (str(found),)
         result = self.runner.run(
-            (str(found), self.stdin_option, str(path)),
+            (*command, self.stdin_option, str(path)),
             cwd=project,
             timeout=self.timeout,
             stdin=source.encode(),
         )
         if result is None:
-            return self._render_not_checked(path, f"{found} did not run or timed out")
+            return self._render_not_checked(path, "it did not run or timed out")
         if result.returncode == 0:
             return ""
         if result.returncode != _VIOLATIONS_EXIT_CODE:
-            reason = f"{found} exited with {result.returncode}\n{result.output}"
+            reason = f"it exited with {result.returncode}\n{result.output}"
             return self._render_not_checked(path, reason)
         return f"Blocked: {path} would have findings:\n{result.output}"
 
